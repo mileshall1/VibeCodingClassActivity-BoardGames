@@ -343,3 +343,26 @@ If you finished earlier, do some polishing on your code. Here are some ideas:
 8. Which iteration improved the game the most, and why?
 
 (Optional) Teams may demo their final games and highlight how features evolved across iterations.
+
+
+## Battleship implementation
+
+Open [battleship.html](battleship.html) in a modern browser. Keep the JavaScript and font files alongside it. The game runs offline, including its local Three.js renderer.
+
+Drag ships from the fleet bank onto the ocean. Click a selected ship again to rotate it, or use Rotate / R. Random placement fills the entire fleet. Undo placement returns the latest ship to the bank before the first shot.
+
+Choose computer Level 1 or Level 2 during setup. Click enemy waters to fire. Ship view opens a deck-level view with drag-to-look, WASD / arrow movement, a ship selector, and Esc to return.
+
+### Tests
+
+Requires Node.js 22 or newer.
+
+```sh
+npm ci
+npm test
+npm run test:coverage
+```
+
+Open `coverage/index.html` after the coverage run. Tests exercise gameplay, placement, hover cleanup, 3D scene state, animation sequencing, and first-person controls. The test harness substitutes the GPU renderer and canvas drawing context, so visual appearance requires browser playtesting. Third-party Three.js is excluded from application coverage.
+
+Three.js is bundled locally under its MIT license. The Army font was obtained from the Battleship Online reference supplied for this class activity.

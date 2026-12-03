@@ -1,0 +1,84 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { game } = require('./harness.cjs');
+
+test('3D models have hulls and raised geometry for every ship', t => {
+  const g = game(t);
+  for (const name of ['Carrier','Battleship','Cruiser','Submarine','Destroyer']) {
+    assert.ok(g.run("shipModel('"+name+"').children.length") >= 4);
+  }
+  assert.equal(g.run("scene.children.filter(o=>o.type==='LineLoop').length"), 2);
+  assert.equal(g.run('scenery.children.length'), 150);
+});
+
+test('water ripples and wave heights change with time', t => {
+  const g = game(t);
+  g.run('createBattleRenderer(); renderBattle(0); const heightBefore=waterGeometry.attributes.position.getY(0); renderBattle(1)');
+  assert.notEqual(g.run('waterGeometry.attributes.position.getY(0)'), g.run('heightBefore'));
+  assert.equal(g.run('rippleTexture.offset.x'), .008);
+});
+
+test('enemy models remain hidden until a whole ship is sunk', t => {
+  const g = game(t); g.setup();
+  g.run('buildFleets()');
+  assert.equal(g.run('fleetLayer.children.length'), 5);
+  g.run("const keys=[...enemy].filter(([,n])=>n==='Destroyer').map(([k])=>k); playerShots.add(keys[0]); buildFleets()");
+  assert.equal(g.run('fleetLayer.children.length'), 6);
+  g.run('playerShots.add(keys[1]); buildFleets()');
+  assert.equal(g.run('fleetLayer.children.length'), 6);
+  assert.equal(g.run('fleetLayer.children.filter(o=>o.isGroup).length'), 6);
+});
+
+test('miss, hit, sinking, and return fire resolve once and close the scene', async t => {
+  const g = game(t); g.setup();
+  g.run("enemy.clear(); let fixtureRow=0; for(const [name,length] of Object.entries(fleet)){const row=name==='Destroyer'?'A':'BCDE'[fixtureRow++]; for(let c=1;c<=length;c++)enemy.set(row+c,name)}");
+  for (const [coordinate, expected] of [['J10','miss'],['A1','hit Destroyer'],['A2','sunk Destroyer']]) {
+    assert.equal(await g.animate("battleShot('"+coordinate+"',enemy,playerShots,'enemy-')"), expected);
+    assert.equal(g.run('battleScreen.style.display'), 'none');
+  }
+  const ownKey = g.run('[...occupied.keys()][0]');
+  assert.match(await g.animate("battleShot('"+ownKey+"',occupied,computerShots,'')"), /^hit /);
+  assert.equal(g.w.document.querySelectorAll('#history li').length, 4);
+  assert.ok(g.run('effects.children.length') > 0);
+});
+
+test('missile launches from player fleet toward selected enemy square', t => {
+  const g = game(t); g.setup();
+  g.run("const pendingFlight=battleShot('A1',enemy,playerShots,'enemy-')");
+  g.frame();
+  const startX=g.run('scene.children[scene.children.length-2].position.x');
+  assert.ok(startX > 0, 'player missile starts on player side');
+  for(let i=0;i<14;i++)g.frame();
+  const endX=g.run('scene.children[scene.children.length-2].position.x');
+  assert.ok(endX < 0, 'missile travels across to enemy side');
+});
+
+test('ship view supports look, movement, deck changes, and restores the camera', t => {
+  const g = game(t); g.setup();
+  const d = g.w.document;
+  g.run('const savedCamera=camera.position.clone(); shipViewButton.click()');
+  assert.equal(g.run('viewingShips'), true);
+  g.frame();
+  g.w.dispatchEvent(new g.w.KeyboardEvent('keydown', {key:'w'}));
+  g.run('const zBefore=camera.position.z');
+  g.frame();
+  assert.ok(g.run('camera.position.z<zBefore'));
+  g.w.dispatchEvent(new g.w.KeyboardEvent('keyup', {key:'w'}));
+  const canvas=g.run('renderer.domElement');
+  canvas.setPointerCapture=()=>{};
+  const down=new g.w.MouseEvent('pointerdown',{bubbles:true,clientX:10,clientY:10});
+  canvas.dispatchEvent(down);
+  canvas.dispatchEvent(new g.w.MouseEvent('pointermove',{clientX:60,clientY:20}));
+  canvas.dispatchEvent(new g.w.MouseEvent('pointerup'));
+  g.frame();
+  assert.notEqual(g.run('camera.quaternion.y'), 0);
+  g.run("deckSelect.value='Destroyer'; deckSelect.onchange()");
+  assert.equal(g.run('camera.position.y'), 1.7);
+  g.w.dispatchEvent(new g.w.Event('blur'));
+  g.w.dispatchEvent(new g.w.KeyboardEvent('keydown',{key:'Escape'}));
+  assert.equal(g.run('viewingShips'), false);
+  assert.equal(g.run('camera.position.equals(savedCamera)'), true);
+  g.frame();
+  assert.equal(g.run('battleScreen.style.display'), 'none');
+  assert.equal(d.activeElement.textContent, 'Ship view');
+});

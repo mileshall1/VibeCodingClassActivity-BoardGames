@@ -155,3 +155,8 @@ vite.config.ts.timestamp-*
 .nx/cache
 .nx/workspace-data
 .nx/migrate-runs
+
+# Battleship local dependencies and generated reports
+node_modules/
+coverage/
+.DS_Store

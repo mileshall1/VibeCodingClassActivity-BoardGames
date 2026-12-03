@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Battleship · Fleet placement</title>
+<style>
+*{box-sizing:border-box}body{background:#000;color:#ccc;font:16px/1.5 "DM Sans",system-ui;margin:clamp(16px,5vw,70px) auto;padding:0 16px;max-width:720px}h1{color:#fff;font-size:clamp(40px,8vw,68px);letter-spacing:-.06em;margin:0}h2{margin:0;color:#257eb7}select,button{font:inherit;border:1px solid #526574;border-radius:5px;padding:5px;background:#142735;color:inherit}button{cursor:pointer}label{display:inline-block;margin:0 10px 8px 0}#grid{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;max-width:550px;margin:16px 0}#grid>*{display:grid;place-items:center;font:14px monospace}#grid button{aspect-ratio:1;padding:0}button:hover,button:focus-visible{outline:2px solid #bccdf0}#grid .occupied{background:#257eb7;color:#fff}output{display:block;min-height:2em;color:#bccdf0}
+#grid button{position:relative}#grid .occupied{background:#173c54}
+.vessel{position:absolute;left:0;top:0;height:100%;pointer-events:none;z-index:1;overflow:visible}
+#preview{width:145px;height:35px;vertical-align:middle}
+@font-face{font-family:Army;src:url(army-thin.woff2)}body{font-family:Arial,sans-serif;max-width:1180px;background:radial-gradient(ellipse at top,#26383d,#080e11 65%);min-height:100vh;margin:0 auto;padding-top:3vh}html{background:#080e11}h1,h2,h3{font-family:Army,Impact,sans-serif;font-weight:normal;text-transform:uppercase;letter-spacing:.04em}h1{text-shadow:2px 3px #40565b}h2{color:#00FF00}h3{font-size:26px;margin:8px 0}main{display:flex;flex-wrap:wrap;gap:20px}section{flex:1 1 340px;max-width:540px;background:#162329;border:3px ridge #617077;padding:12px}#target{display:grid;grid-template-columns:repeat(11,1fr);gap:3px;margin:16px 0}#target>*{display:grid;place-items:center;font:14px monospace}#target button{aspect-ratio:1;padding:0;cursor:crosshair}button.hit,#grid button.hit{background:#b53a28;color:white}button.miss,#grid button.miss{background:#526875;color:white}button.hit:after,button.miss:after{position:relative;z-index:2}button.hit:after{content:'×'}button.miss:after{content:'•'}output{padding:12px 0}section[hidden]{display:none}
+:root{--radar:#00FF00}
+section{background:#08160b;border-color:#37743d}
+section h3,#grid>span,#target>span{color:var(--radar)}
+#grid button,#target button{background:#092510;border-color:#397e43;color:#d8ffdb}
+#grid button.occupied{background:#14451c}
+#grid button:hover,#target button:hover,#grid button:focus-visible,#target button:focus-visible{outline:2px solid var(--radar);outline-offset:-2px}
+#grid button.hit,#target button.hit{background:#883522;color:white}
+#grid button.miss,#target button.miss{background:#21432a;color:#daffde}
+#history{margin:0 0 12px}#history ol{margin:0;padding-left:2.4em;max-height:7em;overflow:auto;font:14px/1.6 monospace;color:#daffde}
+main section{background:#000;border:1px solid var(--radar)}
+#grid,#target{gap:0;grid-template-columns:repeat(11,minmax(0,1fr))}
+:is(#grid,#target) button{
+  border:0;border-radius:0;background:#000;min-width:0;
+  box-shadow:inset -1px -1px var(--radar)
+}
+:is(#grid,#target) button:nth-child(11n + 2){border-left:0;box-shadow:inset 1px 0 var(--radar),inset -1px -1px var(--radar)}
+:is(#grid,#target) button:nth-child(-n + 22){background-image:linear-gradient(var(--radar),var(--radar));background-size:100% 1px;background-repeat:no-repeat}
+#grid button.occupied,#grid button.hit,#target button.hit,#grid button.miss,#target button.miss{background-color:#000}
+:is(#grid,#target) button.hit:after{color:#ff795e;font-weight:bold}
+#bank{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}#bank button{background:black;border:1px solid #397e43;display:grid;gap:4px;padding:8px 12px;min-width:115px;cursor:grab;text-align:left;color:#daffde}#bank canvas{height:18px;width:auto;max-width:100%}#bank progress{width:100%;height:8px;accent-color:#00ff00}#bank button[aria-pressed=true]{outline:2px solid var(--radar)}#bank button:disabled{cursor:default;opacity:1}
+.ship-preview{display:grid;place-items:center;height:94px;width:94px}#bank .vertical canvas{transform:rotate(90deg)}#rotate{margin-right:12px}#rotate:disabled{opacity:.6}
+.battle-layout{display:flex;align-items:flex-start;gap:18px}.battle-layout aside{flex:0 0 160px}.battle-layout main{flex:1;min-width:0}.battle-layout section{flex-basis:290px;min-width:0}#bank{display:grid;grid-template-columns:1fr}#bank button{width:100%}.ship-preview{height:36px;width:100%}#bank .vertical .ship-preview{height:94px}
+#grid button.preview-valid{background-color:#063d06;outline:2px solid #00ff00;outline-offset:-3px}
+#grid button.preview-invalid{background-color:#480b0b;outline:2px solid #ff5555;outline-offset:-3px}
+@media(max-width:620px){.battle-layout{gap:8px}.battle-layout aside{flex-basis:115px}#bank button{min-width:0;padding:8px;font-size:12px}.battle-layout section{padding:6px}}
+#bank button{border-radius:10px;border:1px solid #397e43;box-shadow:2px 3px 0 #15351b;padding:12px;gap:10px}#bank button:disabled{border-color:#24552d}#bank strong{font-size:14px}#bank progress{height:9px;margin-top:4px}
+
+.battle-layout aside{flex-basis:210px;background:repeating-linear-gradient(135deg,#080f11 0px,#080f11 2px,#0b1416 2px,#0b1416 4px);padding:12px 8px}
+.battle-layout aside h3{color:#00ff00;font-size:23px;text-align:center}
+#bank{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 8px}
+#bank button,#bank button:disabled{border:0;border-radius:0;background:transparent;box-shadow:none;padding:8px 4px;min-width:0;gap:8px;justify-items:center}
+#bank strong{font:11px Arial,sans-serif;color:#a7c6ac;order:2;font-weight:normal}
+#bank .ship-preview,#bank .vertical .ship-preview{width:100%;height:155px}
+#bank canvas{height:22px;width:auto;max-width:none;filter:drop-shadow(0 0 1px #00ff00) drop-shadow(0 0 3px #00a000)}
+#bank button.vertical canvas{transform:rotate(-90deg)}
+#bank button:not(.vertical) canvas{width:100%;height:auto}
+#bank progress{order:3;width:65%;height:5px;margin:0;appearance:none;border:0;background:#15381a;border-radius:0}
+#bank progress::-webkit-progress-bar{background:#15381a}
+#bank progress::-webkit-progress-value{background:#00ff00}
+#bank progress::-moz-progress-bar{background:#00ff00}
+#bank button[aria-pressed=true]{outline:1px solid #00ff00;background:#00ff0012}
+#bank button.deployed canvas{opacity:.25;filter:drop-shadow(0 0 1px #00ff00)}
+#bank button.deployed strong{color:#64816a}
+@media(max-width:620px){.battle-layout aside{flex-basis:125px;padding:8px 3px}#bank{gap:8px 2px}#bank .ship-preview,#bank .vertical .ship-preview{height:120px}#bank canvas{height:17px}#bank strong{font-size:9px}.battle-layout aside h3{font-size:17px}}
+#target{position:relative}
+#target::before,#target::after{content:"";position:absolute;pointer-events:none;z-index:5;display:none;background:#fff;box-shadow:0 0 5px #ffffff80}
+#target.aiming::before{display:block;left:var(--aim-x);top:var(--ocean-top);bottom:0;width:1px}
+#target.aiming::after{display:block;top:var(--aim-y);left:var(--ocean-left);right:0;height:1px}
+#target .aim-coordinate{position:absolute;pointer-events:none;z-index:6;display:none;background:#000;color:#fff;border:1px solid #fff;padding:2px 6px;font:13px monospace;white-space:nowrap}
+#target.aiming:has(button:hover) .aim-coordinate{display:block}
+#target:not(:has(button:hover))::before,#target:not(:has(button:hover))::after{display:none}
+
+#grid button.hit,#target button.hit{background:#d51d25;background-image:none}
+#grid button.hit:before{content:"";position:absolute;inset:0;background:#d51d25e6;z-index:2;pointer-events:none}
+#grid button.hit:after,#target button.hit:after{color:#fff;z-index:3}
+.missile-stage{position:fixed;width:1px;height:1px;perspective:500px;z-index:100;pointer-events:none}
+.missile{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:50%;background:radial-gradient(circle,#fffbd8 0 12%,#ffdb67 16%,#ff791a 30%,#762908 38%,#172027 42% 53%,#a5b2ba 56% 67%,#34444f 70%);border:1px solid #d1dce2;box-shadow:0 0 12px #ff791a}
+.missile:before,.missile:after{content:"";position:absolute;left:50%;top:50%;width:29px;height:5px;background:#8c9ba5;border:1px solid #25343c;transform:translate(-50%,-50%);z-index:-1}
+.missile:after{transform:translate(-50%,-50%) rotate(90deg)}
+@keyframes impact{from{box-shadow:inset 0 0 22px 10px #fff}to{box-shadow:inset -1px -1px #00ff00}}
+#grid button.hit,#target button.hit{animation:impact .35s ease-out}
+button,select{border:1px solid #00ff00;border-radius:2px;background:linear-gradient(#102513,#020703);color:#00ff00;font-family:Army,Arial,sans-serif;font-size:19px;letter-spacing:.04em;padding:9px 14px;box-shadow:inset 0 0 12px #00ff0010}
+button:hover:not(:disabled),button:focus-visible{background:#123019;outline:1px solid #00ff00;box-shadow:0 0 9px #00ff0040}
+button:disabled{opacity:.4;cursor:default}
+select option{background:#07100a;color:#00ff00}
+#grid button,#target button{font-family:monospace;letter-spacing:normal}
+#undo-place{margin-top:14px}
+</style>
+<h1>Battleship</h1><h2>Classic</h2><div id="setup">
+<p>Drag a ship onto its starting square, or tap the ship and then the square. Click a ship to select it, then click it again to rotate. You can also use Rotate or press R. Ships may touch.</p>
+
+<button type="button" id="random-place">Random placement</button>
+<button type="button" id="rotate" disabled>↻ Rotate (R)</button>
+
+<label>Computer <select id="level"><option value="1">Level 1</option><option value="2">Level 2</option></select></label></div>
+<div class="battle-layout"><aside><h3>Fleet bank</h3><div id="bank"></div></aside><main><section><h3>Your fleet</h3><div id="grid" aria-label="Your ocean"></div></section><section id="opponent" hidden><h3>Enemy waters</h3><div id="target"></div></section></main></div><button id="undo-place" type="button" disabled>Undo placement</button><output id="message">Place five ships on your ocean.</output><section id="history" hidden><h3>Shot history</h3><ol></ol></section><button onclick="location.reload()">Reset fleet</button>
+<script src="game.js"></script><script src="three.min.js"></script><script src="battle-scene.js"></script></html>
