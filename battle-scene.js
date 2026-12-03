@@ -268,6 +268,52 @@ function createImpact(position,hit,sunk){
     dispose(){disposeGroup(group);scene.remove(group);}
   };
 }
+function createEvacuation(model){
+  const group=new THREE.Group();
+  const crew=[];
+  model.updateMatrixWorld(true);
+  for(let i=0;i<6;i++){
+    const side=i%2===0?1:-1;
+    const origin=model.localToWorld(new THREE.Vector3(side*.35,.7,(i/5-.5)*2));
+    const swimmer=new THREE.Group();
+    const vest=new THREE.Mesh(new THREE.CylinderGeometry(.075,.08,.18,6),new THREE.MeshBasicMaterial({color:0xffa129}));
+    vest.userData.temporaryMaterial=true;
+    swimmer.add(vest);
+    const head=new THREE.Mesh(new THREE.SphereGeometry(.055,8,6),new THREE.MeshBasicMaterial({color:0xe3b98b}));
+    head.position.y=.14;head.userData.temporaryMaterial=true;swimmer.add(head);
+    const ring=new THREE.Mesh(new THREE.TorusGeometry(.14,.035,6,14),new THREE.MeshBasicMaterial({color:0xffbe43}));
+    ring.rotation.x=Math.PI/2;ring.position.y=-.08;ring.userData.temporaryMaterial=true;
+    swimmer.add(ring);
+    const outward=new THREE.Vector3(side,0,0).applyQuaternion(model.quaternion);
+    const landing=origin.clone().addScaledVector(outward,1.1+i*.12);
+    landing.y=.05;
+    swimmer.position.copy(origin);group.add(swimmer);
+    const splash=new THREE.Mesh(new THREE.RingGeometry(.14,.2,16),new THREE.MeshBasicMaterial({color:0xc2f3ff,transparent:true,side:THREE.DoubleSide}));
+    splash.rotation.x=-Math.PI/2;splash.position.copy(landing);splash.visible=false;
+    splash.userData.temporaryMaterial=true;group.add(splash);
+    crew.push({swimmer,splash,origin,landing,delay:i*.11});
+  }
+  scene.add(group);
+  return {
+    group,
+    update(age){
+      for(const {swimmer,splash,origin,landing,delay} of crew){
+        const jump=THREE.MathUtils.clamp((age-delay)/.65,0,1);
+        swimmer.position.lerpVectors(origin,landing,jump);
+        swimmer.position.y+=Math.sin(jump*Math.PI)*.8;
+        const afloat=age-delay-.65;
+        if(afloat>=0){
+          swimmer.position.y=.05+Math.sin(afloat*5)*.035;
+          swimmer.position.z+=afloat*.08;
+          splash.visible=afloat<.6;
+          splash.scale.setScalar(1+afloat*3);
+          splash.material.opacity=Math.max(0,1-afloat/.6);
+        }
+      }
+    },
+    dispose(){disposeGroup(group);scene.remove(group);}
+  };
+}
 async function battleShot(key,board,shots,prefix){
   createBattleRenderer();
   battleScreen.style.display='block';
@@ -291,7 +337,7 @@ async function battleShot(key,board,shots,prefix){
   const burst=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0xffa026,transparent:true}));
   burst.visible=false;scene.add(burst);
   const savedCamera=camera.position.clone(),savedRotation=camera.quaternion.clone();
-  let result=null,start=performance.now(),impact=null,sinkingModel=null;
+  let result=null,start=performance.now(),impact=null,sinkingModel=null,evacuation=null;
   let impactCamera=null;
   const lookTarget=launch.clone();
   const direction=destination.clone().sub(launch).normalize();
@@ -323,10 +369,12 @@ async function battleShot(key,board,shots,prefix){
             if(result.startsWith('sunk')){
               sinkingModel=fleetLayer.children.find(model=>model.userData.shipName===board.get(key)&&model.userData.isEnemy===isEnemy);
               sinkingModel.position.y=0;sinkingModel.rotation.z=0;
+              evacuation=createEvacuation(sinkingModel);
             }
           }
           const age=elapsed-flight,sunk=result.startsWith('sunk'),hit=board.has(key);
           impact.update(age);
+          if(evacuation)evacuation.update(age);
           const closeCamera=destination.clone().add(new THREE.Vector3(7,7,9));
           camera.position.lerpVectors(impactCamera,closeCamera,THREE.MathUtils.smoothstep(age,0,.7));
           camera.lookAt(destination);
@@ -352,6 +400,7 @@ async function battleShot(key,board,shots,prefix){
   }finally{
     camera.position.copy(savedCamera);camera.quaternion.copy(savedRotation);
     if(impact)impact.dispose();
+    if(evacuation)evacuation.dispose();
     if(sinkingModel){sinkingModel.position.y=-2.8;sinkingModel.rotation.z=.38;}
     scene.remove(missile,burst);
     missile.traverse(child=>{if(child.geometry)child.geometry.dispose();});

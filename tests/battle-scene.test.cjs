@@ -118,3 +118,19 @@ test('camera follows flight, sinking slides underwater, then camera and effects 
   assert.equal(g.run('camera.quaternion.equals(originalQuaternion)'),true);
   assert.equal(g.run("fleetLayer.children.find(model=>model.userData.isEnemy && model.userData.shipName==='Destroyer').position.y"),-2.8);
 });
+
+test('crew jump away from a sinking ship, float with rings, and clean up', t => {
+  const g=game(t);
+  g.run("const evacuationModel=shipModel('Battleship');scene.add(evacuationModel);const evacuation=createEvacuation(evacuationModel)");
+  assert.equal(g.run('evacuation.group.children.length'),12);
+  g.run('evacuation.update(.3)');
+  assert.ok(g.run('evacuation.group.children[0].position.y>.7'));
+  g.run('evacuation.update(.8)');
+  assert.ok(g.run('evacuation.group.children[0].position.x>.8'));
+  assert.ok(g.run('evacuation.group.children[0].position.y<.1'));
+  assert.equal(g.run('evacuation.group.children[1].visible'),true);
+  g.run('evacuation.update(2)');
+  assert.equal(g.run('evacuation.group.children[1].visible'),false);
+  g.run('evacuation.dispose()');
+  assert.equal(g.run('scene.children.includes(evacuation.group)'),false);
+});
