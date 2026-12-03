@@ -84,7 +84,8 @@ class RedisRoomStore{
     this.subscriber.on('error',reportConnectionError);
     let subscribed=false;
     this.subscriber.on('ready',()=>{if(subscribed)this.notify(null);});
-    this.ready=(async()=>{
+    this.connect=()=>this.connectionPromise||(this.connectionPromise=this.start());
+    this.start=async()=>{
       let timeout;
       try{
         await Promise.race([
@@ -98,8 +99,8 @@ class RedisRoomStore{
         if(this.subscriber.isOpen)this.subscriber.destroy();
         throw Error('Cannot connect to shared room storage. Check REDIS_URL.');
       }finally{clearTimeout(timeout);}
-    })();
-    this.ready.catch(()=>{});
+    };
+    Object.defineProperty(this,'ready',{get:()=>this.connect()});
   }
   key(code){return this.prefix+':room:'+code;}
   subscribe(listener){this.listeners.add(listener);return ()=>this.listeners.delete(listener);}

@@ -167,7 +167,7 @@ function createGameServer(options={}){
     })();
     return closePromise;
   }
-  return {server,store,ready:store.ready,close};
+  return {server,store,get ready(){return store.ready;},close};
 }
 if(require.main===module){
   (async()=>{
