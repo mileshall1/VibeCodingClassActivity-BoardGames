@@ -478,7 +478,7 @@ viewHelp.textContent='Drag to look · WASD or arrow keys to move';
 viewControls.append(deckSelect,returnButton,viewHelp);
 battleScreen.append(viewControls);
 shipViewButton.onclick=()=>{
-  if(resolvingTurn || viewingShips || enemy.size!==17)return;
+  if(resolvingTurn || viewingShips || occupied.size!==17 || (!onlineMode && enemy.size!==17))return;
   createBattleRenderer();
   viewingShips=true;
   const savedPosition=camera.position.clone(),savedRotation=camera.quaternion.clone();

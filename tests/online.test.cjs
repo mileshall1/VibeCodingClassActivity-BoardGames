@@ -123,7 +123,7 @@ test('online cinematic respects server result without applying a second shot',as
 test('an incoming shot exits Ship view cleanly before the attack animation',async t=>{
   const {a,b}=await browsers(t);
   a.setup();b.setup();a.click('#fleet-ready');b.click('#fleet-ready');
-  await waitFor(()=>a.run('onlineSession.canFire'));
+  await waitFor(()=>a.run('onlineSession.canFire')&&b.run("onlineSession.phase==='battle'"));
   b.run('shipViewButton.click()');
   assert.equal(b.run('viewingShips'),true);
   await a.run("turn('J10')");
