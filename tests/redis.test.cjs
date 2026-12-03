@@ -32,6 +32,16 @@ test('production requires Redis and local development can explicitly use memory'
   assert.throws(()=>createRoomStore({requireRedis:true,redisUrl:''}),/REDIS_URL/);
   assert.equal(createRoomStore({requireRedis:false,redisUrl:''}).kind,'memory');
 });
+test('constructing a server leaves Redis idle until its first active request',async()=>{
+  const {createGameServer}=require('../server.cjs');
+  const app=createGameServer({redisUrl:'redis://127.0.0.1:1'});
+  try{
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(app.store.client.isOpen,false);
+    assert.equal(app.store.subscriber.isOpen,false);
+    assert.equal(app.store.connectionPromise,undefined);
+  }finally{await app.close();}
+});
 test('memory store preserves atomic updates and expires abandoned rooms',async()=>{
   const store=new MemoryRoomStore({ttlSeconds:.03});
   assert.equal(await store.create(sample()),true);

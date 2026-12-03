@@ -431,7 +431,7 @@ TEST_REDIS_URL=redis://127.0.0.1:6379 npm run test:coverage
 
 Tests use unique temporary key prefixes. They exercise real Redis connections and two separate Node processes, including a complete private match and rematch, simultaneous transactions, competing joins, room expiration, backend restart, and abrupt-crash recovery. The Redis-specific cases are explicitly skipped in the ordinary test suite when TEST_REDIS_URL is not supplied.
 
-The application code is ready for shared Redis. A hosted Redis URL and deployment configuration are still required before public deployment.
+The hosted game uses Redis Cloud’s **Free — 30 MB** plan in Washington, DC. It has no disk persistence or high availability: active rooms can be lost if Redis restarts. Production and Preview use separate room namespaces.
 
 
 ## Vercel deployment
@@ -448,4 +448,8 @@ Configure these server-only environment variables before deployment:
 
 The client automatically reconnects with backoff when a WebSocket reaches its deployment duration limit. Redis restores the private seat and current game. Reconnect stops when the user leaves the room, or when a seat has explicitly moved to another connection.
 
-Run **npm run build** locally to verify the public asset bundle. Account sign-in and a hosted Redis database are required to complete an actual Vercel deployment.
+Run **npm run build** locally to verify the public asset bundle.
+
+Live game: https://vibe-coding-class-activity-board-ga.vercel.app/
+
+The GitHub main branch deploys automatically. Redis is connected through the Vercel integration as a secret environment variable. Connections start lazily during active requests to avoid idle function startup timeouts. Live verification covered two browser sessions, joining, fleet locking, hit/miss/sunk results, repeated-shot rejection, and restoring a seat and history after reload.
