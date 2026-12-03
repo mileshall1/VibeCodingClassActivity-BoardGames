@@ -29,6 +29,7 @@ function createGameServer(options={}){
   function send(ws,value){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(value));}
   function sendError(ws,error){
     const safe=/^(Room not found|Room is full|Room is busy|Already|Unable to resume|This seat|This action|Fleet|Place|Invalid|Incorrect|Ships|Wait|Choose|Finish|Unknown|Connection|Create)/;
+    if(!safe.test(error.message))console.error('Room operation failed:', error.name, /Cannot connect to shared/.test(error.message)?'storage startup':/NOPERM/.test(error.message)?'Redis command permission':/ERR/.test(error.message)?'Redis command error':'internal');
     const message=safe.test(error.message)?error.message:'Game service is temporarily unavailable. Please reconnect shortly.';
     send(ws,{type:'error',message});
   }

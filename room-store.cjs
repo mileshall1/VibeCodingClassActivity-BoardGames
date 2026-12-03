@@ -75,8 +75,13 @@ class RedisRoomStore{
     this.client=createClient({url,socket,disableOfflineQueue:true});
     this.subscriber=this.client.duplicate();
     // Never log connection URLs, credentials, or private room contents.
-    this.client.on('error',()=>{});
-    this.subscriber.on('error',()=>{});
+    const reportConnectionError=error=>{
+      const text=String(error.message||'');
+      const reason=/WRONGPASS|AUTH|password/i.test(text)?'authentication':/TLS|certificate|SSL/i.test(text)?'TLS':/timeout|timed out/i.test(text)?'timeout':/ECONNREFUSED|ENOTFOUND|ECONNRESET/.exec(text)?.[0]||'connection';
+      console.error('Redis connection failure:',reason);
+    };
+    this.client.on('error',reportConnectionError);
+    this.subscriber.on('error',reportConnectionError);
     let subscribed=false;
     this.subscriber.on('ready',()=>{if(subscribed)this.notify(null);});
     this.ready=(async()=>{
