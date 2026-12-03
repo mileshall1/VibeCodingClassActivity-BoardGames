@@ -7,6 +7,11 @@ const battleCaption=document.createElement('div');
 battleCaption.style.cssText='position:absolute;bottom:6%;left:15%;right:15%;padding:15px;background:#000b;color:white;text-align:center;font:20px Arial;pointer-events:none';
 document.body.append(battleScreen);
 let renderer=null;
+function resizeBattleViewport(){
+  if(!renderer)return;
+  const width=battleScreen.clientWidth||innerWidth,height=battleScreen.clientHeight||innerHeight;
+  renderer.setSize(width,height);camera.aspect=width/height;camera.updateProjectionMatrix();
+}
 function createBattleRenderer(){
   if(renderer) return;
   renderer=new THREE.WebGLRenderer({antialias:true});
@@ -454,7 +459,7 @@ async function battleShot(key,board,shots,prefix,authoritativeResult=null){
   battleScreen.style.display='block';
   battleCaption.style.display='';
   document.querySelector('#target').classList.remove('aiming');
-  const resize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();};
+  const resize=resizeBattleViewport;
   resize();window.addEventListener('resize',resize);
   buildFleets();
   const isEnemy=board===enemy;
@@ -593,7 +598,81 @@ shipFireButton.id='ship-view-fire';shipFireButton.textContent='Fire';shipFireBut
 const shipTargetStatus=document.createElement('span');
 shipTargetStatus.setAttribute('role','status');
 shipTargetStatus.textContent='Select a target in enemy waters.';
-viewControls.append(deckSelect,returnButton,viewHelp,shipTargetInput,shipFireButton,shipTargetStatus);
+const birdEyeButton=document.createElement('button');
+birdEyeButton.id='bird-eye-view';birdEyeButton.textContent="Bird’s-eye view";
+birdEyeButton.setAttribute('aria-pressed','false');
+const minimizeViewButton=document.createElement('button');
+minimizeViewButton.textContent='Minimize';minimizeViewButton.id='minimize-ship-view';
+const maximizeViewButton=document.createElement('button');
+maximizeViewButton.textContent='Maximize';maximizeViewButton.id='maximize-ship-view';
+maximizeViewButton.disabled=true;
+const shipTurnIndicator=document.createElement('div');
+shipTurnIndicator.id='ship-turn-indicator';shipTurnIndicator.setAttribute('role','status');
+shipTurnIndicator.setAttribute('aria-live','polite');
+const minimap=document.createElement('aside');
+minimap.id='ship-minimap';minimap.setAttribute('aria-label','Battle minimap');
+minimap.innerHTML='<strong>TACTICAL MAP</strong><svg role="img" aria-label="Your fleet and confirmed enemy shots" viewBox="-17 -12 34 24"><g class="minimap-cells"></g><path class="minimap-camera" d="M 0 -1 L -.55 .6 L 0 .3 L .55 .6 Z" fill="white" stroke="black" stroke-width=".1"/></svg><small>Gray: fleet · Red: hit · Green: miss<br>White arrow: your position</small>';
+const hudStyles=document.createElement('style');
+hudStyles.textContent=`
+#ship-turn-indicator{position:absolute;bottom:20px;left:20px;padding:12px 18px;border:1px solid #00ff00;background:#000e;color:#00ff00;font:700 15px monospace;z-index:3;max-width:calc(100% - 330px)}
+#ship-turn-indicator[data-state="waiting"]{border-color:#ffbe55;color:#ffbe55}
+#ship-minimap{position:absolute;right:20px;bottom:20px;width:250px;padding:12px;background:#000e;border:1px solid #00ff00;color:#00ff00;z-index:3;font:12px monospace;pointer-events:none}
+#ship-minimap svg{display:block;width:100%;height:auto;margin:8px 0} #ship-minimap small{color:#ddd;font:10px monospace}
+#ship-view-controls{z-index:4!important;border:1px solid #00ff00;max-height:45%;overflow:auto}
+#ship-view-controls button,#ship-view-controls select,#ship-view-controls input{font-size:14px;padding:7px 10px}
+#ship-view-controls input{width:60px} #ship-view-controls span{font:12px monospace}
+.ship-view-compact{inset:auto 16px 16px auto!important;width:min(540px,calc(100vw - 32px));height:min(390px,calc(100vh - 32px));border:2px solid #00ff00;box-shadow:0 12px 60px #000c}
+.ship-view-compact #ship-minimap,.ship-view-compact .ship-view-help{display:none}
+.ship-view-compact #ship-turn-indicator{bottom:8px;left:8px;max-width:calc(100% - 40px);font-size:12px;padding:7px}
+@media(max-width:650px){#ship-minimap{width:150px;right:8px;bottom:8px;padding:7px}#ship-turn-indicator{left:8px;bottom:8px;max-width:calc(100% - 200px);font-size:12px;padding:8px}#ship-view-controls{top:8px!important;left:8px!important;right:8px!important;gap:6px!important}}
+`;
+document.head.append(hudStyles);
+viewHelp.className='ship-view-help';viewControls.id='ship-view-controls';
+viewControls.append(deckSelect,birdEyeButton,minimizeViewButton,maximizeViewButton,returnButton,viewHelp,shipTargetInput,shipFireButton,shipTargetStatus);
+battleScreen.append(shipTurnIndicator,minimap);
+shipTurnIndicator.hidden=true;minimap.hidden=true;
+let birdEyeView=false;
+let minimapSignature='';
+function setShipViewCompact(compact){
+  battleScreen.classList.toggle('ship-view-compact',compact);
+  minimizeViewButton.disabled=compact;maximizeViewButton.disabled=!compact;
+  resizeBattleViewport();
+}
+minimizeViewButton.onclick=()=>setShipViewCompact(true);
+maximizeViewButton.onclick=()=>setShipViewCompact(false);
+function updateShipViewHUD(){
+  shipTurnIndicator.hidden=!viewingShips;minimap.hidden=!viewingShips;
+  if(!viewingShips)return;
+  let text,state='waiting';
+  if(finished)text='BATTLE COMPLETE';
+  else if(onlineMode){
+    if(!onlineSession?.connected?.every(Boolean))text='PAUSED · Opponent disconnected';
+    else if(resolvingTurn||onlineShotRequested||onlineSession?.pending)text='SHOT IN FLIGHT · Please wait';
+    else if(onlineSession.canFire){text='YOUR TURN · Select a target, then Fire';state='ready';}
+    else text='PLAYER '+((onlineSession?.turn??0)+1)+'’S TURN · Waiting for opponent';
+  }else if(resolvingTurn)text=message.textContent.includes('Computer firing')?'COMPUTER’S TURN · Incoming fire':'SHOT IN FLIGHT · Please wait';
+  else{text='YOUR TURN · Select a target, then Fire';state='ready';}
+  if(shipTurnIndicator.textContent!==text)shipTurnIndicator.textContent=text;
+  shipTurnIndicator.dataset.state=state;
+  const signature=JSON.stringify([[...occupied],[...playerShots],[...computerShots],shipViewTarget]);
+  if(signature!==minimapSignature){
+    minimapSignature=signature;
+    let cells='';
+    for(const isEnemy of [true,false]){
+      const shots=isEnemy?playerShots:computerShots,board=isEnemy?enemy:occupied;
+      for(const key of coordinates){
+        const pos=point(key,isEnemy),fired=shots.has(key);
+        const fill=fired?(board.has(key)?'#d71927':'#00aa00'):!isEnemy&&board.has(key)?'#819399':'#020b0d';
+        cells+='<rect x="'+(pos.x-.5)+'" y="'+(pos.z-.5)+'" width="1" height="1" fill="'+fill+'" stroke="'+(isEnemy&&key===shipViewTarget?'white':'#008000')+'" stroke-width="'+(isEnemy&&key===shipViewTarget?'.16':'.045')+'"/>';
+      }
+      cells+='<text x="'+(isEnemy?-9:9)+'" y="'+(isEnemy?-9: -3)+'" text-anchor="middle" fill="#00ff00" font-size="1.2">'+(isEnemy?'ENEMY':'YOUR FLEET')+'</text>';
+    }
+    minimap.querySelector('.minimap-cells').innerHTML=cells;
+  }
+  const angle=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ').y;
+  minimap.querySelector('.minimap-camera').setAttribute('transform','translate('+THREE.MathUtils.clamp(camera.position.x,-16,16)+' '+THREE.MathUtils.clamp(camera.position.z,-11,11)+') rotate('+(-angle*180/Math.PI)+')');
+}
+
 let shipViewTarget=null;
 const shipTargetMarker=new THREE.LineLoop(
   new THREE.BufferGeometry().setFromPoints([
@@ -652,15 +731,24 @@ shipViewButton.onclick=()=>{
   const keys=new Set();
   let yaw=0,pitch=0,dragging=false,lastX=0,lastY=0,startX=0,startY=0,dragDistance=0;
   function placeOnDeck(){
+    birdEyeView=false;birdEyeButton.textContent="Bird’s-eye view";birdEyeButton.setAttribute('aria-pressed','false');
     const cells=[...occupied].filter(([,name])=>name===deckSelect.value).map(([key])=>point(key,false));
     const center=cells[0].clone().add(cells[cells.length-1]).multiplyScalar(.5);
     camera.position.copy(center);camera.position.y=1.7;
     yaw=Math.atan2(center.x+9,center.z+3);pitch=-Math.atan2(1.7,Math.hypot(center.x+9,center.z+3));
   }
-  function resizeView(){
-    renderer.setSize(innerWidth,innerHeight);
-    camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
-  }
+  const resizeView=resizeBattleViewport;
+  let deckPosition,deckRotation;
+  birdEyeButton.onclick=()=>{
+    birdEyeView=!birdEyeView;keys.clear();dragging=false;
+    if(birdEyeView){
+      deckPosition=camera.position.clone();deckRotation=camera.quaternion.clone();
+      camera.position.set(0,34,.01);camera.lookAt(0,0,0);
+    }else{camera.position.copy(deckPosition);camera.quaternion.copy(deckRotation);}
+    birdEyeButton.textContent=birdEyeView?'Return to deck':"Bird’s-eye view";
+    birdEyeButton.setAttribute('aria-pressed',String(birdEyeView));
+    updateShipViewHUD();
+  };
   function down(event){
     if(event.target!==renderer.domElement)return;
     dragging=true;lastX=startX=event.clientX;lastY=startY=event.clientY;dragDistance=0;
@@ -669,6 +757,7 @@ shipViewButton.onclick=()=>{
   function move(event){
     if(!dragging)return;
     dragDistance=Math.max(dragDistance,Math.hypot(event.clientX-startX,event.clientY-startY));
+    if(birdEyeView)return;
     yaw-=(event.clientX-lastX)*.004;
     pitch=Math.max(-1.25,Math.min(1.25,pitch-(event.clientY-lastY)*.004));
     lastX=event.clientX;lastY=event.clientY;
@@ -681,6 +770,7 @@ shipViewButton.onclick=()=>{
   function keydown(event){
     if(event.key==='Escape'){closeView();return;}
     if(event.target instanceof Element && event.target.closest('input,select,button'))return;
+    if(birdEyeView)return;
     if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(event.key.toLowerCase())){
       event.preventDefault();keys.add(event.key.toLowerCase());
     }
@@ -689,7 +779,8 @@ shipViewButton.onclick=()=>{
   function blur(){keys.clear();dragging=false;}
   function closeView(){
     if(!viewingShips)return;
-    viewingShips=false;shipViewEpoch++;
+    viewingShips=false;shipViewEpoch++;birdEyeView=false;
+    setShipViewCompact(false);updateShipViewHUD();
     shipTargetMarker.visible=false;shipViewTarget=null;
     shipFireButton.disabled=true;
     keys.clear();
@@ -720,7 +811,7 @@ shipViewButton.onclick=()=>{
   window.addEventListener('blur',blur);
   window.addEventListener('resize',resizeView);
   shipTargetInput.value='';selectShipViewTarget(null);
-  buildFleets();placeOnDeck();resizeView();
+  buildFleets();placeOnDeck();setShipViewCompact(false);resizeView();updateShipViewHUD();
   battleScreen.style.display='block';
   viewControls.style.display='flex';
   battleCaption.style.display='none';
@@ -732,11 +823,14 @@ shipViewButton.onclick=()=>{
     previous=now;
     const forward=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'));
     const strafe=Number(keys.has('d')||keys.has('arrowright'))-Number(keys.has('a')||keys.has('arrowleft'));
+    if(!birdEyeView){
     camera.position.x+=(-Math.sin(yaw)*forward+Math.cos(yaw)*strafe)*speed;
     camera.position.z+=(-Math.cos(yaw)*forward-Math.sin(yaw)*strafe)*speed;
     camera.position.x=THREE.MathUtils.clamp(camera.position.x,-28,28);
     camera.position.z=THREE.MathUtils.clamp(camera.position.z,-22,22);
     camera.quaternion.setFromEuler(new THREE.Euler(pitch,yaw,0,'YXZ'));
+    }
+    updateShipViewHUD();
     shipFireButton.disabled=!shipViewTarget||!canFireFromShipView();
     renderBattle(now/1000);
     requestAnimationFrame(look);

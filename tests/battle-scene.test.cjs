@@ -339,3 +339,46 @@ test('3D grids fill only fired cells red for hits and green for misses on both f
   g.run('playerShots.clear();computerShots.clear();updateShotTiles()');
   assert.equal(g.run('shotTiles.children.length'),0);
 });
+
+test('minimap hides unhit enemy ships and tracks damage, misses and the camera',t=>{
+  const g=game(t);g.setup();
+  g.run("shipViewButton.click(); playerShots.add('J10'); enemy.delete('J10'); computerShots.add([...occupied.keys()][0]); updateShipViewHUD()");
+  const map=g.w.document.querySelector('#ship-minimap');
+  assert.equal(map.hidden,false);
+  assert.equal(map.querySelectorAll('rect').length,200);
+  const cells=[...map.querySelectorAll('rect')];
+  assert.equal(cells.slice(0,100).filter(c=>c.getAttribute('fill')==='#819399').length,0);
+  assert.equal(cells.slice(100).filter(c=>c.getAttribute('fill')==='#819399').length,16);
+  assert.equal(cells.filter(c=>c.getAttribute('fill')==='#d71927').length,1);
+  assert.equal(cells.filter(c=>c.getAttribute('fill')==='#00aa00').length,1);
+  const before=map.querySelector('.minimap-camera').getAttribute('transform');
+  g.run('camera.position.x+=2; updateShipViewHUD()');
+  assert.notEqual(map.querySelector('.minimap-camera').getAttribute('transform'),before);
+  g.run('returnButton.click()');assert.equal(map.hidden,true);
+});
+
+test('Ship view displays own turn, opponent turn, flight and disconnected states',t=>{
+  const g=game(t);g.setup();g.run('shipViewButton.click(); updateShipViewHUD()');
+  const indicator=g.w.document.querySelector('#ship-turn-indicator');
+  assert.match(indicator.textContent,/YOUR TURN/);
+  g.run('onlineMode=true; onlineSession={connected:[true,true],canFire:false,turn:1}; updateShipViewHUD()');
+  assert.match(indicator.textContent,/PLAYER 2’S TURN/);assert.equal(indicator.dataset.state,'waiting');
+  g.run('onlineSession.canFire=true; updateShipViewHUD()');assert.equal(indicator.dataset.state,'ready');
+  g.run('onlineShotRequested=true; updateShipViewHUD()');assert.match(indicator.textContent,/SHOT IN FLIGHT/);
+  g.run('onlineSession.connected[1]=false; updateShipViewHUD()');assert.match(indicator.textContent,/PAUSED/);
+});
+
+test('bird’s-eye and window controls preserve the deck camera and targeting',t=>{
+  const g=game(t);g.setup();g.run('shipViewButton.click()');g.frame();
+  g.run('const deckCamera=camera.position.clone(); birdEyeButton.click()');g.frame();
+  assert.equal(g.run('birdEyeView'),true);assert.equal(g.run('camera.position.y'),34);
+  g.run("selectShipViewTarget('A1'); minimizeViewButton.click()");
+  assert.equal(g.run("battleScreen.classList.contains('ship-view-compact')"),true);
+  assert.equal(g.run('shipViewTarget'),'A1');assert.equal(g.run('viewingShips'),true);
+  g.run('maximizeViewButton.click(); birdEyeButton.click()');
+  assert.equal(g.run("battleScreen.classList.contains('ship-view-compact')"),false);
+  assert.equal(g.run('camera.position.equals(deckCamera)'),true);
+  g.run('minimizeViewButton.click(); returnButton.click()');
+  assert.equal(g.run('viewingShips'),false);
+  assert.equal(g.run("battleScreen.classList.contains('ship-view-compact')"),false);
+});
