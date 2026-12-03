@@ -134,3 +134,19 @@ test('crew jump away from a sinking ship, float with rings, and clean up', t => 
   g.run('evacuation.dispose()');
   assert.equal(g.run('scene.children.includes(evacuation.group)'),false);
 });
+
+test('victory and defeat screens reveal surviving fleets and offer Play again', t => {
+  const g=game(t);g.setup();
+  for(const won of [true,false]){
+    g.run('showGameEnd('+won+')');
+    assert.equal(g.w.document.querySelector('#end-title').textContent,won?'Victory':'Defeat');
+    assert.equal(g.run('battleScreen.style.display'),'block');
+    assert.equal(g.run('fleetLayer.children.filter(model=>model.isGroup).length'),10);
+    assert.equal(g.w.document.querySelectorAll('.end-panel').length,1);
+    assert.equal(g.w.document.activeElement.id,'play-again');
+    g.frame();
+    assert.equal(g.run('endScreenActive'),true);
+  }
+  g.run('endScreenActive=false');
+  g.frame();
+});

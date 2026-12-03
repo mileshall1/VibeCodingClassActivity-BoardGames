@@ -126,7 +126,22 @@ for(const [name,size] of Object.entries(fleet)){
 }
 function updateHealth(name,remaining){
   const card=document.getElementById(name);
-  card.querySelector('progress').value=remaining;
+  const health=card.querySelector('progress');
+  if(remaining<health.value){
+    health.classList.remove('damage-flash');
+    void health.offsetWidth;
+    health.classList.add('damage-flash');
+    health.onanimationend=()=>health.classList.remove('damage-flash');
+  }
+  health.value=remaining;
+  let marker=card.querySelector('.sunk-marker');
+  if(remaining===0 && !marker){
+    marker=document.createElement('span');
+    marker.className='sunk-marker';
+    marker.textContent='SUNK';
+    card.append(marker);
+  }
+  if(remaining>0 && marker)marker.remove();
   card.querySelector('progress').setAttribute('aria-label',name+' health '+remaining+' of '+fleet[name]);
 }
 
@@ -381,7 +396,7 @@ async function turn(key){
   message.textContent='Firing at '+key+'…';
   const playerResult=await battleShot(key,enemy,playerShots,'enemy-');
   const report='You fired at '+key+' — '+playerResult+'. ';
-  if(finished){message.textContent=report+'You win!';return;}
+  if(finished){message.textContent=report+'You win!';showGameEnd(true);return;}
   const available=coordinates.filter(k=>!computerShots.has(k));
   const hunt=document.querySelector('#level').value==='2' && targets.size;
   const reply=pick(hunt?[...targets]:available);
@@ -396,5 +411,6 @@ async function turn(key){
     }
   }
   message.textContent=report+'Computer fired at '+reply+' — '+result+'. '+(finished?'Computer wins.':'Your turn.');
+  if(finished)showGameEnd(false);
   }finally{resolvingTurn=false;}
 }

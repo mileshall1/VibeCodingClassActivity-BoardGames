@@ -238,3 +238,19 @@ test('Undo is unavailable once firing begins and cannot change battle state', as
   g.run('undoButton.onclick()');
   assert.equal(g.run('occupied.size'),count);
 });
+
+test('health flashes only on damage, marks sunk ships, and clears on restore', t => {
+  const g=game(t),d=g.w.document,card=d.querySelector('#Destroyer'),bar=card.querySelector('progress');
+  g.run("updateHealth('Destroyer',2)");
+  assert.equal(bar.classList.contains('damage-flash'),false);
+  g.run("updateHealth('Destroyer',1)");
+  assert.equal(bar.value,1);
+  assert.ok(bar.classList.contains('damage-flash'));
+  bar.onanimationend();
+  assert.equal(bar.classList.contains('damage-flash'),false);
+  g.run("updateHealth('Destroyer',0); updateHealth('Destroyer',0)");
+  assert.equal(card.querySelectorAll('.sunk-marker').length,1);
+  assert.equal(card.querySelector('.sunk-marker').textContent,'SUNK');
+  g.run("updateHealth('Destroyer',2)");
+  assert.equal(card.querySelector('.sunk-marker'),null);
+});

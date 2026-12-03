@@ -163,14 +163,14 @@ function disposeGroup(group){
   }
 }
 const scorchedSteel=material(0x161d20);
-function buildFleets(){
+function buildFleets(revealEnemy=false){
   disposeGroup(fleetLayer);
   for(const isEnemy of [true,false]){
     const board=isEnemy?enemy:occupied,shots=isEnemy?playerShots:computerShots;
     for(const name of Object.keys(fleet)){
       const cells=[...board].filter(([,n])=>n===name).map(([key])=>key);
       const sunk=cells.every(key=>shots.has(key));
-      if(isEnemy && !sunk) continue;
+      if(isEnemy && !sunk && !revealEnemy) continue;
       const first=point(cells[0],isEnemy),last=point(cells[cells.length-1],isEnemy);
       const model=shipModel(name);
       model.position.copy(first.clone().add(last).multiplyScalar(.5));
@@ -185,7 +185,7 @@ function buildFleets(){
       fleetLayer.add(model);
     }
     // Until a ship sinks, enemy damage appears only at revealed hit cells.
-    if(isEnemy) for(const key of shots){
+    if(isEnemy && !revealEnemy) for(const key of shots){
       if(!board.has(key)) continue;
       const name=board.get(key);
       const sunk=[...board].filter(([,n])=>n===name).every(([k])=>shots.has(k));
@@ -517,3 +517,48 @@ shipViewButton.onclick=()=>{
   }
   requestAnimationFrame(look);
 };
+
+
+// The final screen can reveal both fleets because targeting is complete.
+let endScreenActive=false;
+function showGameEnd(won){
+  createBattleRenderer();
+  endScreenActive=true;
+  buildFleets(true);
+  viewControls.style.display='none';
+  battleCaption.style.display='none';
+  battleScreen.style.display='block';
+  battleScreen.setAttribute('aria-label',won?'Victory':'Defeat');
+  const center=new THREE.Vector3(won?9:-9,0,won?3:-3);
+  camera.position.copy(center).add(new THREE.Vector3(12,13,17));
+  camera.lookAt(center);
+  const oldPanel=battleScreen.querySelector('.end-panel');
+  if(oldPanel)oldPanel.remove();
+  const panel=document.createElement('section');
+  panel.className='end-panel';
+  panel.setAttribute('role','alertdialog');
+  panel.setAttribute('aria-modal','true');
+  panel.setAttribute('aria-labelledby','end-title');
+  const title=document.createElement('h2');
+  title.id='end-title';
+  title.textContent=won?'Victory':'Defeat';
+  if(!won)title.style.color='#ff795e';
+  const detail=document.createElement('p');
+  detail.textContent=won?'All five enemy ships sunk. Your surviving fleet holds the water.':'Your fleet has been sunk. The enemy fleet holds the water.';
+  const again=document.createElement('button');
+  again.id='play-again';
+  again.textContent='Play again';
+  again.onclick=()=>{endScreenActive=false;location.reload();};
+  panel.append(title,detail,again);
+  battleScreen.append(panel);
+  again.focus();
+  function renderEnd(now){
+    if(!endScreenActive)return;
+    renderer.setSize(innerWidth,innerHeight);
+    camera.aspect=innerWidth/innerHeight;
+    camera.updateProjectionMatrix();
+    renderBattle(now/1000);
+    requestAnimationFrame(renderEnd);
+  }
+  requestAnimationFrame(renderEnd);
+}
