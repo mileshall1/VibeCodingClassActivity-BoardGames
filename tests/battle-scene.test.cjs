@@ -82,3 +82,39 @@ test('ship view supports look, movement, deck changes, and restores the camera',
   assert.equal(g.run('battleScreen.style.display'), 'none');
   assert.equal(d.activeElement.textContent, 'Ship view');
 });
+
+test('impact particles distinguish water, sparks, smoke, and sinking debris', t => {
+  const g=game(t);
+  g.run("const splash=createImpact(new THREE.Vector3(),false,false); splash.update(.2)");
+  assert.equal(g.run('splash.group.children.length'),39);
+  assert.ok(g.run('splash.group.children.some(mesh=>mesh.material.color.getHex()===0xc2f3ff)'));
+  g.run('splash.dispose(); const sparks=createImpact(new THREE.Vector3(),true,false); sparks.update(.3)');
+  assert.ok(g.run('sparks.group.children.some(mesh=>mesh.material.color.getHex()===0x303539)'));
+  assert.ok(g.run('sparks.group.children.some(mesh=>mesh.position.y>0)'));
+  g.run('sparks.dispose(); const debris=createImpact(new THREE.Vector3(),true,true); debris.update(.5)');
+  assert.ok(g.run("debris.group.children.some(mesh=>mesh.geometry.type==='BoxGeometry' && mesh.rotation.x!==0)"));
+  g.run('debris.dispose()');
+  assert.equal(g.run('scene.children.includes(debris.group)'),false);
+});
+
+test('damaged player hulls gain scorched sections without revealing enemy ships', t => {
+  const g=game(t);g.setup();
+  g.run("const ownHit=[...occupied.keys()][0];computerShots.add(ownHit);buildFleets()");
+  assert.ok(g.run('fleetLayer.children.some(model=>model.children.some(mesh=>mesh.material===scorchedSteel))'));
+  assert.equal(g.run('fleetLayer.children.filter(model=>model.userData.isEnemy).length'),0);
+});
+
+test('camera follows flight, sinking slides underwater, then camera and effects reset', async t => {
+  const g=game(t);g.setup();
+  g.run("const destroyerCells=[...enemy].filter(([,n])=>n==='Destroyer').map(([key])=>key); playerShots.add(destroyerCells[0]);const originalPosition=camera.position.clone();const originalQuaternion=camera.quaternion.clone();const sinkingFlight=battleShot(destroyerCells[1],enemy,playerShots,'enemy-')");
+  g.frame();g.frame();
+  assert.equal(g.run('camera.position.equals(originalPosition)'),false);
+  for(let i=0;i<22;i++)g.frame();
+  assert.ok(g.run("fleetLayer.children.find(model=>model.userData.isEnemy && model.userData.shipName==='Destroyer').position.y<0"));
+  assert.ok(g.run("fleetLayer.children.find(model=>model.userData.isEnemy && model.userData.shipName==='Destroyer').position.y>-2.8"));
+  const result=await g.animate('sinkingFlight');
+  assert.equal(result,'sunk Destroyer');
+  assert.equal(g.run('camera.position.equals(originalPosition)'),true);
+  assert.equal(g.run('camera.quaternion.equals(originalQuaternion)'),true);
+  assert.equal(g.run("fleetLayer.children.find(model=>model.userData.isEnemy && model.userData.shipName==='Destroyer').position.y"),-2.8);
+});

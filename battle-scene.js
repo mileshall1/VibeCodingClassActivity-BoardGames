@@ -162,6 +162,7 @@ function disposeGroup(group){
     group.remove(object);
   }
 }
+const scorchedSteel=material(0x161d20);
 function buildFleets(){
   disposeGroup(fleetLayer);
   for(const isEnemy of [true,false]){
@@ -174,7 +175,13 @@ function buildFleets(){
       const model=shipModel(name);
       model.position.copy(first.clone().add(last).multiplyScalar(.5));
       if(cells[0][0]===cells[cells.length-1][0]) model.rotation.y=Math.PI/2;
-      if(sunk){model.position.y=-.28;model.rotation.z=.2;}
+      model.userData={shipName:name,isEnemy,sunk};
+      model.updateMatrixWorld(true);
+      for(const key of cells.filter(k=>shots.has(k))){
+        const damagePoint=model.worldToLocal(point(key,isEnemy));
+        box(model,damagePoint.x,.39,damagePoint.z,.61,.055,.7,scorchedSteel);
+      }
+      if(sunk){model.position.y=-2.8;model.rotation.z=.38;}
       fleetLayer.add(model);
     }
     // Until a ship sinks, enemy damage appears only at revealed hit cells.
@@ -183,7 +190,7 @@ function buildFleets(){
       const name=board.get(key);
       const sunk=[...board].filter(([,n])=>n===name).every(([k])=>shots.has(k));
       if(sunk) continue;
-      const wreck=box(fleetLayer,0,0,0,.55,.35,.65,darkSteel);
+      const wreck=box(fleetLayer,0,0,0,.55,.35,.65,scorchedSteel);
       wreck.position.copy(point(key,true));wreck.position.y=.12;
     }
   }
@@ -196,6 +203,8 @@ function updateFire(time){
     const board=isEnemy?enemy:occupied,shots=isEnemy?playerShots:computerShots;
     for(const key of shots){
       if(!board.has(key)) continue;
+      const name=board.get(key);
+      if([...board].filter(([,n])=>n===name).every(([k])=>shots.has(k))) continue;
       const p=point(key,isEnemy);
       const fire=new THREE.Mesh(new THREE.ConeGeometry(.19,.7,6),flameMaterial);
       fire.position.copy(p);fire.position.y=.65;
@@ -215,6 +224,49 @@ function renderBattle(time){
   position.needsUpdate=true;
   updateFire(time);
   renderer.render(scene,camera);
+}
+function createImpact(position,hit,sunk){
+  const group=new THREE.Group();
+  group.position.copy(position);
+  const particles=[];
+  const count=sunk?65:hit?32:38;
+  for(let i=0;i<count;i++){
+    const smoke=hit && i%4===0;
+    const debris=sunk && i%3===0;
+    const mat=new THREE.MeshBasicMaterial({
+      color:debris?0x343c40:smoke?0x303539:hit?(i%2?0xff7e13:0xffe39b):0xc2f3ff,
+      transparent:true,opacity:smoke?.65:1
+    });
+    const geometry=debris?new THREE.BoxGeometry(.12,.08,.22):new THREE.SphereGeometry(smoke?.22:hit?.045:.07,5,4);
+    const mesh=new THREE.Mesh(geometry,mat);
+    mesh.userData.temporaryMaterial=true;
+    const angle=i*2.39996;
+    const force=(sunk?2.7:hit?1.6:1.2)*(1+(i%7)/7);
+    const velocity=new THREE.Vector3(Math.cos(angle)*force,smoke?1.5:2+(i%5)*.5,Math.sin(angle)*force);
+    group.add(mesh);particles.push({mesh,velocity,smoke,debris});
+  }
+  const ring=new THREE.Mesh(
+    new THREE.RingGeometry(.8,1,48),
+    new THREE.MeshBasicMaterial({color:hit?0xffb443:0xd0faff,transparent:true,side:THREE.DoubleSide})
+  );
+  ring.userData.temporaryMaterial=true;
+  ring.rotation.x=-Math.PI/2;ring.position.y=.02;group.add(ring);
+  scene.add(group);
+  return {
+    group,
+    update(age){
+      ring.scale.setScalar(.1+age*(sunk?4:2));
+      ring.material.opacity=Math.max(0,.8-age*.6);
+      for(const {mesh,velocity,smoke,debris} of particles){
+        mesh.position.copy(velocity).multiplyScalar(age);
+        mesh.position.y-=smoke?0:2.5*age*age;
+        if(debris)mesh.rotation.set(age*4,age*3,age*2);
+        if(smoke)mesh.scale.setScalar(1+age*1.8);
+        mesh.material.opacity=Math.max(0,(smoke?.65:1)-age*(smoke?.22:.45));
+      }
+    },
+    dispose(){disposeGroup(group);scene.remove(group);}
+  };
 }
 async function battleShot(key,board,shots,prefix){
   createBattleRenderer();
@@ -238,7 +290,12 @@ async function battleShot(key,board,shots,prefix){
   scene.add(missile);
   const burst=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0xffa026,transparent:true}));
   burst.visible=false;scene.add(burst);
-  let result=null,start=performance.now();
+  const savedCamera=camera.position.clone(),savedRotation=camera.quaternion.clone();
+  let result=null,start=performance.now(),impact=null,sinkingModel=null;
+  let impactCamera=null;
+  const lookTarget=launch.clone();
+  const direction=destination.clone().sub(launch).normalize();
+  const chaseOffset=direction.clone().multiplyScalar(-7).add(new THREE.Vector3(4,5,4));
   try{
     return await new Promise(resolve=>{
       function frame(now){
@@ -248,6 +305,10 @@ async function battleShot(key,board,shots,prefix){
           const current=launch.clone().lerp(destination,t);
           current.y+=Math.sin(Math.PI*t)*7;
           missile.position.copy(current);
+          const chase=current.clone().add(chaseOffset);
+          camera.position.lerpVectors(savedCamera,chase,THREE.MathUtils.smoothstep(t,0,.5));
+          lookTarget.copy(current).lerp(destination,.25);
+          camera.lookAt(lookTarget);
           const tangent=destination.clone().sub(launch);tangent.y+=Math.PI*7*Math.cos(Math.PI*t);
           missile.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),tangent.normalize());
           battleCaption.textContent=(isEnemy?'Your fleet':'Enemy fleet')+' launches → '+key;
@@ -257,8 +318,24 @@ async function battleShot(key,board,shots,prefix){
             result=shoot(key,board,shots,prefix);
             buildFleets();
             burst.position.copy(destination);
+            impact=createImpact(destination,board.has(key),result.startsWith('sunk'));
+            impactCamera=camera.position.clone();
+            if(result.startsWith('sunk')){
+              sinkingModel=fleetLayer.children.find(model=>model.userData.shipName===board.get(key)&&model.userData.isEnemy===isEnemy);
+              sinkingModel.position.y=0;sinkingModel.rotation.z=0;
+            }
           }
           const age=elapsed-flight,sunk=result.startsWith('sunk'),hit=board.has(key);
+          impact.update(age);
+          const closeCamera=destination.clone().add(new THREE.Vector3(7,7,9));
+          camera.position.lerpVectors(impactCamera,closeCamera,THREE.MathUtils.smoothstep(age,0,.7));
+          camera.lookAt(destination);
+          if(sinkingModel){
+            const sinkProgress=THREE.MathUtils.smoothstep(age,0,2.4);
+            sinkingModel.position.y=-2.8*sinkProgress;
+            sinkingModel.rotation.z=.38*sinkProgress;
+            sinkingModel.rotation.x=.15*sinkProgress;
+          }
           burst.visible=age<(sunk?1.15:.55);
           burst.material.color.set(hit?0xff8a13:0xbceeff);
           burst.scale.setScalar(.1+age*(sunk?3.7:1.4));
@@ -267,12 +344,15 @@ async function battleShot(key,board,shots,prefix){
           battleCaption.textContent=(isEnemy?'You':'Computer')+' · '+key+' · '+result;
         }
         renderBattle(now/1000);
-        if(elapsed>flight+(result&&result.startsWith('sunk')?1.75:.9))resolve(result);
+        if(elapsed>flight+(result&&result.startsWith('sunk')?2.7:1.5))resolve(result);
         else requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
     });
   }finally{
+    camera.position.copy(savedCamera);camera.quaternion.copy(savedRotation);
+    if(impact)impact.dispose();
+    if(sinkingModel){sinkingModel.position.y=-2.8;sinkingModel.rotation.z=.38;}
     scene.remove(missile,burst);
     missile.traverse(child=>{if(child.geometry)child.geometry.dispose();});
     burst.geometry.dispose();burst.material.dispose();
