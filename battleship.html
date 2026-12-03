@@ -81,13 +81,17 @@ select option{background:#07100a;color:#00ff00}
 .end-panel h2{font-size:48px;margin:0}.end-panel p{font:16px Arial;line-height:1.5}.end-panel button{font-size:24px}
 #ship-view{display:block;margin:12px 0 16px!important}
 .battle-stats{width:100%;border-collapse:collapse;margin:16px 0 22px;font:14px Arial;text-align:right}.battle-stats caption{color:#00ff00;text-align:left;margin-bottom:8px}.battle-stats th,.battle-stats td{padding:7px;border-bottom:1px solid #1d4426}.battle-stats th:first-child{text-align:left}.battle-stats thead{color:#9bdaa4}.ship-label{position:absolute;transform:translate(-50%,-100%);padding:4px 8px;background:#000b;border:1px solid #00ff0080;color:#caffd0;font:12px Arial;white-space:nowrap}.ship-label[hidden]{display:none}
+#online-lobby[hidden],#fleet-ready[hidden],#resume-room[hidden]{display:none}#room-code{width:110px;padding:9px;background:black;color:#00ff00;border:1px solid #00ff00;font:16px monospace;text-transform:uppercase}#room-status{font:14px Arial;color:#b7e9c1}#mode-controls{margin:12px 0}
 </style>
-<h1>Battleship</h1><h2>Classic</h2><div id="setup">
+<h1>Battleship</h1><h2>Classic</h2><div id="mode-controls"><label>Play mode <select id="play-mode"><option value="computer">Computer</option><option value="online">Online · two players</option></select></label>
+<div id="online-lobby" hidden><button id="create-room">Create room</button> <label>Room code <input id="room-code" maxlength="6" autocomplete="off" placeholder="ABC123"></label> <button id="join-room">Join room</button><button id="resume-room" hidden>Reconnect</button><output id="room-status" aria-live="polite"></output></div></div>
+<div id="setup">
 <p>Drag a ship onto its starting square, or tap the ship and then the square. Click a ship to select it, then click it again to rotate. You can also use Rotate or press R. Ships may touch.</p>
 
 <button type="button" id="random-place">Random placement</button>
+<button type="button" id="fleet-ready" hidden disabled>Ready · lock fleet</button>
 <button type="button" id="rotate" disabled>↻ Rotate (R)</button>
 
 <label>Computer <select id="level"><option value="1">Level 1</option><option value="2">Level 2</option></select></label></div>
-<div class="battle-layout"><aside><h3>Fleet bank</h3><div id="bank"></div></aside><main><section><h3>Your fleet</h3><div id="grid" aria-label="Your ocean"></div></section><section id="opponent" hidden><h3>Enemy waters</h3><div id="target"></div></section></main></div><button id="undo-place" type="button" disabled>Undo placement</button><output id="message">Place five ships on your ocean.</output><section id="history" hidden><h3>Shot history</h3><ol></ol></section><button onclick="location.reload()">Reset fleet</button>
-<script src="game.js"></script><script src="three.min.js"></script><script src="battle-scene.js"></script></html>
+<div class="battle-layout"><aside><h3>Fleet bank</h3><div id="bank"></div></aside><main><section><h3>Your fleet</h3><div id="grid" aria-label="Your ocean"></div></section><section id="opponent" hidden><h3>Enemy waters</h3><div id="target"></div></section></main></div><button id="undo-place" type="button" disabled>Undo placement</button><output id="message">Place five ships on your ocean.</output><section id="history" hidden><h3>Shot history</h3><ol></ol></section><button onclick="restartGame()">Reset fleet</button>
+<script src="game.js"></script><script src="three.min.js"></script><script src="battle-scene.js"></script><script src="online.js"></script></html>

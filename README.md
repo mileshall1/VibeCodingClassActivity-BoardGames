@@ -366,3 +366,23 @@ npm run test:coverage
 Open `coverage/index.html` after the coverage run. Tests exercise gameplay, placement, hover cleanup, 3D scene state, animation sequencing, and first-person controls. The test harness substitutes the GPU renderer and canvas drawing context, so visual appearance requires browser playtesting. Third-party Three.js is excluded from application coverage.
 
 Three.js is bundled locally under its MIT license. The Army font was obtained from the Battleship Online reference supplied for this class activity.
+
+
+## Online multiplayer
+
+Install dependencies and start the Node game server.
+
+```sh
+npm ci
+npm start
+```
+
+Open `http://localhost:8000/battleship.html`. Choose **Online · two players**, click **Create room**, and share the six-character code. The other player opens the same server, chooses Online, and joins with that code. Each player places five ships and clicks **Ready · lock fleet**. The creator is Player 1 and fires first.
+
+Two tabs can test on one computer. For two devices on the same network, open `http://<server-computer-LAN-IP>:8000/battleship.html` on both devices. For players on different networks, deploy this Node server to a public host that supports WebSockets, then share its HTTPS URL. GitHub Pages alone cannot run the room server. The server respects the host's `PORT` environment variable.
+
+The server owns fleet validation, hit results, repeated-shot checks, and turn order. Opponents receive only enemy cells revealed by hits until the game finishes. Both browsers acknowledge the attack animation before the next shot is enabled.
+
+A disconnected player can refresh the same tab and click **Reconnect**. Their seat is saved in that tab's session storage. Play pauses while a player is disconnected. Rooms are held in server memory and expire after ten minutes with neither player connected. Restarting the server clears all rooms. **Reset fleet** and **Play again** leave the current room and start fresh.
+
+`npm run test:coverage` includes the browser game, online client, and Node server. Multiplayer tests connect real WebSocket clients, test two independent browser DOM sessions, play a full game, verify fleet privacy and reconnect behavior, and reject invalid or out-of-turn actions.

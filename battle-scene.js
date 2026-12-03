@@ -168,8 +168,9 @@ function buildFleets(revealEnemy=false){
   for(const isEnemy of [true,false]){
     const board=isEnemy?enemy:occupied,shots=isEnemy?playerShots:computerShots;
     for(const name of Object.keys(fleet)){
-      const cells=[...board].filter(([,n])=>n===name).map(([key])=>key);
-      const sunk=cells.every(key=>shots.has(key));
+      const cells=[...board].filter(([,n])=>n===name).map(([key])=>key).sort((a,b)=>a[0].localeCompare(b[0])||Number(a.slice(1))-Number(b.slice(1)));
+      if(!cells.length)continue;
+      const sunk=cells.length===fleet[name]&&cells.every(key=>shots.has(key));
       if(isEnemy && !sunk && !revealEnemy) continue;
       const first=point(cells[0],isEnemy),last=point(cells[cells.length-1],isEnemy);
       const model=shipModel(name);
@@ -188,7 +189,8 @@ function buildFleets(revealEnemy=false){
     if(isEnemy && !revealEnemy) for(const key of shots){
       if(!board.has(key)) continue;
       const name=board.get(key);
-      const sunk=[...board].filter(([,n])=>n===name).every(([k])=>shots.has(k));
+      const shipCells=[...board].filter(([,n])=>n===name);
+      const sunk=shipCells.length===fleet[name]&&shipCells.every(([k])=>shots.has(k));
       if(sunk) continue;
       const wreck=box(fleetLayer,0,0,0,.55,.35,.65,scorchedSteel);
       wreck.position.copy(point(key,true));wreck.position.y=.12;
@@ -204,7 +206,8 @@ function updateFire(time){
     for(const key of shots){
       if(!board.has(key)) continue;
       const name=board.get(key);
-      if([...board].filter(([,n])=>n===name).every(([k])=>shots.has(k))) continue;
+      const shipCells=[...board].filter(([,n])=>n===name);
+      if(shipCells.length===fleet[name]&&shipCells.every(([k])=>shots.has(k))) continue;
       const p=point(key,isEnemy);
       const fire=new THREE.Mesh(new THREE.ConeGeometry(.19,.7,6),flameMaterial);
       fire.position.copy(p);fire.position.y=.65;
@@ -353,7 +356,7 @@ function createLaunchEffects(origin){
     dispose(){disposeGroup(group);scene.remove(group);}
   };
 }
-async function battleShot(key,board,shots,prefix){
+async function battleShot(key,board,shots,prefix,authoritativeResult=null){
   createBattleRenderer();
   battleScreen.style.display='block';
   document.querySelector('#target').classList.remove('aiming');
@@ -364,7 +367,7 @@ async function battleShot(key,board,shots,prefix){
   const firingBoard=isEnemy?occupied:enemy;
   const firingShots=isEnemy?computerShots:playerShots;
   const firingCells=[...firingBoard].filter(([,name])=>[...firingBoard].some(([k,n])=>n===name&&!firingShots.has(k)));
-  const launch=point((firingCells[0]||[...firingBoard][0])[0],!isEnemy);
+  const launch=point((firingCells[0]||[...firingBoard][0]||['E5'])[0],!isEnemy);
   launch.y=.8;
   const destination=point(key,isEnemy);destination.y=.25;
   const missile=new THREE.Group();
@@ -403,7 +406,8 @@ async function battleShot(key,board,shots,prefix){
           missile.visible=false;
           launchEffects.update(elapsed,null);
           if(result===null){
-            result=shoot(key,board,shots,prefix);
+            if(authoritativeResult)shots.add(key);
+            result=authoritativeResult||shoot(key,board,shots,prefix);
             buildFleets();
             burst.position.copy(destination);
             impact=createImpact(destination,board.has(key),result.startsWith('sunk'));
@@ -432,7 +436,7 @@ async function battleShot(key,board,shots,prefix){
           burst.scale.setScalar(.1+age*(sunk?3.7:1.4));
           burst.scale.y=hit?burst.scale.x:burst.scale.x*.25;
           burst.material.opacity=Math.max(0,1-age/(sunk?1.15:.55));
-          battleCaption.textContent=(isEnemy?'You':'Computer')+' · '+key+' · '+result;
+          battleCaption.textContent=(isEnemy?'You':onlineMode?'Opponent':'Computer')+' · '+key+' · '+result;
         }
         renderBattle(now/1000);
         if(elapsed>flight+(result&&result.startsWith('sunk')?2.7:1.5))resolve(result);
@@ -593,7 +597,7 @@ function showGameEnd(won){
   const again=document.createElement('button');
   again.id='play-again';
   again.textContent='Play again';
-  again.onclick=()=>{endScreenActive=false;location.reload();};
+  again.onclick=()=>{endScreenActive=false;restartGame();};
   const statsTable=document.createElement('table');
   statsTable.className='battle-stats';
   statsTable.innerHTML='<caption>Battle stats</caption><thead><tr><th></th><th>You</th><th>Computer</th></tr></thead>';
@@ -604,6 +608,7 @@ function showGameEnd(won){
     row.innerHTML='<th scope="row">'+label+'</th><td>'+yours[key]+(key==='accuracy'?'%':'')+'</td><td>'+theirs[key]+(key==='accuracy'?'%':'')+'</td>';
     body.append(row);
   }
+  if(onlineMode)statsTable.querySelector('thead th:last-child').textContent='Opponent';
   statsTable.append(body);
   panel.append(title,detail,statsTable,again);
   battleScreen.append(panel);

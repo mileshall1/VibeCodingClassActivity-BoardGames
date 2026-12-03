@@ -4,9 +4,11 @@ const occupied = new Map();
 const availableShips=new Set(Object.keys(fleet));
 let selected=null;
 const placementHistory=[];
+let onlineMode=false;
+let onlineSession=null;
 const undoButton=document.querySelector('#undo-place');
 undoButton.onclick=()=>{
-  if(playerShots.size || computerShots.size || resolvingTurn) return;
+  if(playerShots.size || computerShots.size || resolvingTurn || onlineSession?.locked) return;
   const name=placementHistory.pop();
   if(!name) return;
   clearPreview();
@@ -23,6 +25,7 @@ undoButton.onclick=()=>{
   card.disabled=false;card.draggable=true;card.classList.remove('deployed');
   updateHealth(name,fleet[name]);
   enemy.clear();
+  document.querySelector('#fleet-ready').disabled=true;
   document.querySelector('#target').replaceChildren();
   document.querySelector('#setup').hidden=false;
   document.querySelector('#opponent').hidden=true;
@@ -182,7 +185,7 @@ grid.ondragleave=event=>{if(!grid.contains(event.relatedTarget)){clearPreview();
 function place(row,column){
   clearPreview();
   const name = selected;
-  if(!availableShips.has(name)) return;
+  if(!availableShips.has(name) || onlineSession?.locked) return;
   const result = placement(row,column,fleet[name],verticalShips.has(name));
   if(result.error){message.textContent=result.error; return;}
   for(const key of result.cells){
@@ -217,6 +220,7 @@ function place(row,column){
   selectShip(null);
   updateHealth(name,size);
   if(!availableShips.size) beginBattle();
+  if(onlineMode && !availableShips.size)return;
   message.textContent=availableShips.size ? name+' placed. Choose your next starting square.' : 'Fleet ready. Choose a square in enemy waters.';
 }
 for(let r=-1;r<10;r++){
@@ -253,6 +257,7 @@ const coordinates=Array.from({length:100},(_,i)=>rows[Math.floor(i/10)]+(i%10+1)
 function pick(items){return items[Math.floor(Math.random()*items.length)];}
 
 document.querySelector('#random-place').onclick=()=>{
+  if(onlineSession?.locked)return;
   // Replace any partial manual layout before drawing a new complete fleet.
   clearPreview();
   occupied.clear();
@@ -290,6 +295,12 @@ document.querySelector('#random-place').onclick=()=>{
 };
 
 function beginBattle(){
+  if(onlineMode){
+    document.querySelector('#fleet-ready').disabled=!onlineSession || onlineSession.phase!=='setup';
+    message.textContent='Fleet ready. Lock your fleet when you are satisfied.';
+    return;
+  }
+  document.querySelector('#play-mode').disabled=true;
   shipViewButton.disabled=false;
   for(const [name,length] of Object.entries(fleet)){
     const choices=[];
@@ -307,9 +318,17 @@ function beginBattle(){
     }
     for(const key of pick(choices)) enemy.set(key,name);
   }
+  initializeTargetGrid();
+}
+let targetEvents=null;
+function initializeTargetGrid(){
+  if(targetEvents)targetEvents.abort();
+  targetEvents=new AbortController();
+  const eventOptions={signal:targetEvents.signal};
   document.querySelector('#setup').hidden=true;
   document.querySelector('#opponent').hidden=false;
   const target=document.querySelector('#target');
+  target.replaceChildren();
   const coordinateLabel=document.createElement('span');
   coordinateLabel.className='aim-coordinate';
   coordinateLabel.setAttribute('aria-hidden','true');
@@ -342,13 +361,13 @@ function beginBattle(){
     const next=event.relatedTarget;
     if(!(next instanceof Element) || !next.closest('#target button')) hideAim();
   };
-  window.addEventListener('blur',hideAim);
-  window.addEventListener('scroll',hideAim,true);
-  document.documentElement.addEventListener('pointerleave',hideAim);
-  document.addEventListener('visibilitychange',hideAim);
+  window.addEventListener('blur',hideAim,eventOptions);
+  window.addEventListener('scroll',hideAim,{...eventOptions,capture:true});
+  document.documentElement.addEventListener('pointerleave',hideAim,eventOptions);
+  document.addEventListener('visibilitychange',hideAim,eventOptions);
   document.addEventListener('pointermove',event=>{
     if(!(event.target instanceof Element) || !event.target.closest('#target button')) hideAim();
-  });
+  },eventOptions);
 
   for(const original of grid.children){
     const cell=document.createElement(original.tagName);
@@ -386,6 +405,7 @@ function shoot(key,board,shots,prefix){
 }
 let resolvingTurn=false;
 async function turn(key){
+  if(onlineMode){onlineFire(key);return;}
   if(finished || resolvingTurn) return;
   if(playerShots.has(key)){message.textContent='Already fired there. Choose another square.';return;}
   resolvingTurn=true;
@@ -420,7 +440,7 @@ function battleStats(board,shots){
   const hits=[...shots].filter(key=>board.has(key)).length;
   const sunk=Object.keys(fleet).filter(name=>{
     const cells=[...board].filter(([,ship])=>ship===name).map(([key])=>key);
-    return cells.length>0 && cells.every(key=>shots.has(key));
+    return cells.length===fleet[name] && cells.every(key=>shots.has(key));
   }).length;
   return {shots:shots.size,hits,accuracy:shots.size?Math.round(hits/shots.size*100):0,sunk};
 }

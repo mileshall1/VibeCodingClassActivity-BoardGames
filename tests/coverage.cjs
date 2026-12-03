@@ -9,7 +9,7 @@ const raw = path.join(root, 'coverage', 'raw');
 fs.rmSync(path.join(root, 'coverage'), { recursive: true, force: true });
 fs.mkdirSync(raw, { recursive: true });
 const tests = fs.readdirSync(__dirname).filter(name => name.endsWith('.test.cjs'));
-const result = spawnSync(process.execPath, ['--test', ...tests.map(name => path.join(__dirname,name))], {
+const result = spawnSync(process.execPath, ['--require',path.join(__dirname,'instrument-server.cjs'),'--test', ...tests.map(name => path.join(__dirname,name))], {
   cwd: root, stdio: 'inherit', env: { ...process.env, BATTLESHIP_COVERAGE: raw }
 });
 const coverage = createCoverageMap({});

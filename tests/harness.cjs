@@ -17,9 +17,9 @@ class TestRenderer {
 }
 let activeDocument;
 let coverageRun = 0;
-function game(t) {
+function game(t,options={}) {
   const html = fs.readFileSync(path.join(root, 'battleship.html'), 'utf8');
-  const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true });
+  const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true,url:options.url||'http://localhost:8000/battleship.html' });
   const w = dom.window;
   t.after(() => {
     if (process.env.BATTLESHIP_COVERAGE) {
@@ -40,7 +40,7 @@ function game(t) {
   Object.defineProperty(w.performance, 'now', { value: () => now });
   const context = dom.getInternalVMContext();
   const run = source => vm.runInContext(source, context);
-  for (const file of ['game.js', 'battle-scene.js']) {
+  for (const file of ['game.js', 'battle-scene.js','online.js']) {
     let source = fs.readFileSync(path.join(root, file), 'utf8');
     if (process.env.BATTLESHIP_COVERAGE) {
       const { createInstrumenter } = require('istanbul-lib-instrument');
