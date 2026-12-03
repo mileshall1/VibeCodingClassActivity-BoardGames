@@ -150,3 +150,18 @@ test('victory and defeat screens reveal surviving fleets and offer Play again', 
   g.run('endScreenActive=false');
   g.frame();
 });
+
+test('rescued crew persist after a sinking and remain animated in Ship view', async t => {
+  const g=game(t);g.setup();
+  g.run("const rescueCells=[...enemy].filter(([,n])=>n==='Destroyer').map(([key])=>key);playerShots.add(rescueCells[0])");
+  await g.animate("battleShot(rescueCells[1],enemy,playerShots,'enemy-')");
+  assert.equal(g.run('rescuedCrews.size'),1);
+  assert.equal(g.run("scene.children.includes(rescuedCrews.get('enemy:Destroyer').evacuation.group)"),true);
+  g.run('shipViewButton.click()');
+  g.frame();
+  assert.equal(g.run("rescuedCrews.get('enemy:Destroyer').evacuation.group.children[0].visible"),true);
+  assert.ok(g.run("rescuedCrews.get('enemy:Destroyer').evacuation.group.children[0].position.y<.1"));
+  g.w.dispatchEvent(new g.w.KeyboardEvent('keydown',{key:'Escape'}));
+  assert.equal(g.run('rescuedCrews.size'),1);
+  assert.equal(g.w.document.querySelector('h2').nextElementSibling.id,'ship-view');
+});

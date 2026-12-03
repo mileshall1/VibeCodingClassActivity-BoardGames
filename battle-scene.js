@@ -215,7 +215,11 @@ function updateFire(time){
     }
   }
 }
+const rescuedCrews=new Map();
 function renderBattle(time){
+  for(const {evacuation,startedAt} of rescuedCrews.values()){
+    evacuation.update(Math.max(0,time-startedAt));
+  }
   rippleTexture.offset.set(time*.008,time*.004);
   const position=waterGeometry.attributes.position;
   for(let i=0;i<position.count;i++){
@@ -304,7 +308,7 @@ function createEvacuation(model){
         const afloat=age-delay-.65;
         if(afloat>=0){
           swimmer.position.y=.05+Math.sin(afloat*5)*.035;
-          swimmer.position.z+=afloat*.08;
+          swimmer.position.z+=Math.min(afloat,12)*.08;
           splash.visible=afloat<.6;
           splash.scale.setScalar(1+afloat*3);
           splash.material.opacity=Math.max(0,1-afloat/.6);
@@ -370,11 +374,12 @@ async function battleShot(key,board,shots,prefix){
               sinkingModel=fleetLayer.children.find(model=>model.userData.shipName===board.get(key)&&model.userData.isEnemy===isEnemy);
               sinkingModel.position.y=0;sinkingModel.rotation.z=0;
               evacuation=createEvacuation(sinkingModel);
+              rescuedCrews.set((isEnemy?'enemy:':'player:')+board.get(key),{evacuation,startedAt:now/1000});
             }
           }
           const age=elapsed-flight,sunk=result.startsWith('sunk'),hit=board.has(key);
           impact.update(age);
-          if(evacuation)evacuation.update(age);
+
           const closeCamera=destination.clone().add(new THREE.Vector3(7,7,9));
           camera.position.lerpVectors(impactCamera,closeCamera,THREE.MathUtils.smoothstep(age,0,.7));
           camera.lookAt(destination);
@@ -400,7 +405,7 @@ async function battleShot(key,board,shots,prefix){
   }finally{
     camera.position.copy(savedCamera);camera.quaternion.copy(savedRotation);
     if(impact)impact.dispose();
-    if(evacuation)evacuation.dispose();
+
     if(sinkingModel){sinkingModel.position.y=-2.8;sinkingModel.rotation.z=.38;}
     scene.remove(missile,burst);
     missile.traverse(child=>{if(child.geometry)child.geometry.dispose();});
@@ -415,7 +420,8 @@ const shipViewButton=document.createElement('button');
 shipViewButton.textContent='Ship view';
 shipViewButton.style.marginLeft='12px';
 shipViewButton.disabled=true;
-document.querySelector('#message').after(shipViewButton);
+document.querySelector('h2').after(shipViewButton);
+shipViewButton.id='ship-view';
 let viewingShips=false;
 const viewControls=document.createElement('div');
 viewControls.style.cssText='position:absolute;top:16px;left:16px;right:16px;display:none;gap:12px;align-items:center;flex-wrap:wrap;padding:12px;background:#000c;color:white;font:14px Arial;z-index:1';
