@@ -198,3 +198,14 @@ test('end screen presents accurate stats for both sides', t => {
   assert.deepEqual([...rows[2].querySelectorAll('td')].map(cell=>cell.textContent),['50%','100%']);
   g.run('endScreenActive=false');
 });
+
+test('crew wear camouflage uniforms and helmets with orange and white striped rings',t=>{
+  const g=game(t);
+  g.run('const uniformedCrew=createCrewFigure()');
+  assert.equal(g.run("uniformedCrew.getObjectByName('camo-uniform').material.map===camoTexture"),true);
+  assert.equal(g.run("uniformedCrew.getObjectByName('helmet').children.length"),2);
+  assert.equal(g.run("uniformedCrew.getObjectByName('life-ring').children.length"),5);
+  assert.equal(g.run("uniformedCrew.getObjectByName('life-ring').children[0].material.color.getHex()"),0xff7900);
+  assert.equal(g.run("uniformedCrew.getObjectByName('life-ring').children.slice(1).every(stripe=>stripe.material.color.getHex()===0xffffff)"),true);
+  assert.equal(g.run('new Set(Array.from({length:1024},(_,i)=>Array.from(camoPixels.slice(i*4,i*4+3)).join())).size'),4);
+});

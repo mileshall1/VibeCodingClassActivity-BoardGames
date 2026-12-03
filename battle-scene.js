@@ -276,6 +276,50 @@ function createImpact(position,hit,sunk){
     dispose(){disposeGroup(group);scene.remove(group);}
   };
 }
+// Small repeating fabric patches stay visible on the low-poly crew models.
+const camoPixels=new Uint8Array(32*32*4);
+const camoPalette=[[72,88,47],[39,53,35],[116,107,73],[61,66,42]];
+for(let y=0;y<32;y++){
+  for(let x=0;x<32;x++){
+    const patch=(Math.floor(x/5)*7+Math.floor(y/4)*11+Math.floor((x+y)/9))%4;
+    const offset=(y*32+x)*4;
+    camoPixels.set([...camoPalette[patch],255],offset);
+  }
+}
+const camoTexture=new THREE.DataTexture(camoPixels,32,32);
+camoTexture.magFilter=THREE.NearestFilter;
+camoTexture.needsUpdate=true;
+const uniformMaterial=new THREE.MeshStandardMaterial({map:camoTexture,roughness:1});
+const helmetMaterial=new THREE.MeshStandardMaterial({color:0x48582f,roughness:.85});
+const crewSkinMaterial=new THREE.MeshStandardMaterial({color:0xd7aa7e,roughness:1});
+const floatOrangeMaterial=new THREE.MeshStandardMaterial({color:0xff7900,roughness:.65});
+const floatWhiteMaterial=new THREE.MeshStandardMaterial({color:0xffffff,roughness:.65});
+function createCrewFigure(){
+  const swimmer=new THREE.Group();
+  const torso=new THREE.Mesh(new THREE.CylinderGeometry(.075,.08,.22,8),uniformMaterial);
+  torso.name='camo-uniform';swimmer.add(torso);
+  for(const side of [-1,1]){
+    const arm=new THREE.Mesh(new THREE.CylinderGeometry(.025,.024,.18,6),uniformMaterial);
+    arm.position.set(side*.095,-.01,0);arm.rotation.z=side*.3;swimmer.add(arm);
+    const leg=new THREE.Mesh(new THREE.CylinderGeometry(.03,.025,.15,6),uniformMaterial);
+    leg.position.set(side*.038,-.17,0);swimmer.add(leg);
+  }
+  const head=new THREE.Mesh(new THREE.SphereGeometry(.055,10,8),crewSkinMaterial);
+  head.position.y=.17;swimmer.add(head);
+  const helmet=new THREE.Group();helmet.name='helmet';helmet.position.y=.19;
+  helmet.add(new THREE.Mesh(new THREE.SphereGeometry(.064,10,6,0,Math.PI*2,0,Math.PI/2),helmetMaterial));
+  const brim=new THREE.Mesh(new THREE.CylinderGeometry(.073,.073,.012,12),helmetMaterial);
+  helmet.add(brim);swimmer.add(helmet);
+  const ring=new THREE.Group();ring.name='life-ring';
+  ring.rotation.x=Math.PI/2;ring.position.y=-.06;
+  ring.add(new THREE.Mesh(new THREE.TorusGeometry(.17,.043,8,32),floatOrangeMaterial));
+  for(let i=0;i<4;i++){
+    const stripe=new THREE.Mesh(new THREE.TorusGeometry(.17,.044,8,6,.43),floatWhiteMaterial);
+    stripe.rotation.z=i*Math.PI/2-.215;ring.add(stripe);
+  }
+  swimmer.add(ring);
+  return swimmer;
+}
 function createEvacuation(model){
   const group=new THREE.Group();
   const crew=[];
@@ -283,15 +327,7 @@ function createEvacuation(model){
   for(let i=0;i<6;i++){
     const side=i%2===0?1:-1;
     const origin=model.localToWorld(new THREE.Vector3(side*.35,.7,(i/5-.5)*2));
-    const swimmer=new THREE.Group();
-    const vest=new THREE.Mesh(new THREE.CylinderGeometry(.075,.08,.18,6),new THREE.MeshBasicMaterial({color:0xffa129}));
-    vest.userData.temporaryMaterial=true;
-    swimmer.add(vest);
-    const head=new THREE.Mesh(new THREE.SphereGeometry(.055,8,6),new THREE.MeshBasicMaterial({color:0xe3b98b}));
-    head.position.y=.14;head.userData.temporaryMaterial=true;swimmer.add(head);
-    const ring=new THREE.Mesh(new THREE.TorusGeometry(.14,.035,6,14),new THREE.MeshBasicMaterial({color:0xffbe43}));
-    ring.rotation.x=Math.PI/2;ring.position.y=-.08;ring.userData.temporaryMaterial=true;
-    swimmer.add(ring);
+    const swimmer=createCrewFigure();
     const outward=new THREE.Vector3(side,0,0).applyQuaternion(model.quaternion);
     const landing=origin.clone().addScaledVector(outward,1.1+i*.12);
     landing.y=.05;
