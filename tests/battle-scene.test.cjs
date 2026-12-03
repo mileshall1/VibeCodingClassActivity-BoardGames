@@ -237,7 +237,7 @@ test('Ship view requires confirmation and fires through the normal turn flow',as
   assert.equal(g.run('shipFireButton.disabled'),false);
   assert.equal(g.run('shipTargetMarker.visible'),true);
   await g.run('shipFireButton.onclick()');
-  assert.equal(g.run('viewingShips'),false);
+  assert.equal(g.run('viewingShips'),true);
   assert.equal(g.run('shipTargetMarker.visible'),false);
   assert.equal(g.run('playerShots.size'),1);
   assert.equal(g.run('computerShots.size'),1);
@@ -275,4 +275,55 @@ test('typing coordinates does not move the camera and online firing waits for th
   g.run('shipFireButton.onclick()');
   assert.equal(g.run('viewingShips'),true);
   assert.equal(g.run('playerShots.size'),0);
+});
+
+test('first-person launches use the selected ship and keep the camera and view active',async t=>{
+  const g=game(t);g.setup();
+  g.run("shipViewButton.click();deckSelect.value='Battleship';deckSelect.onchange()");
+  g.frame();
+  g.run("const firstPersonPosition=camera.position.clone();const firstPersonRotation=camera.quaternion.clone();const launchCells=[...occupied].filter(([,name])=>name==='Battleship').map(([key])=>point(key,false));const launchCenter=launchCells[0].clone().add(launchCells[launchCells.length-1]).multiplyScalar(.5);const outgoingFlight=battleShot('J10',enemy,playerShots,'enemy-')");
+  g.frame();
+  assert.equal(g.run('scene.children.at(-3).children[0].position.x'),g.run('launchCenter.x'));
+  assert.equal(g.run('scene.children.at(-3).children[0].position.z'),g.run('launchCenter.z'));
+  assert.equal(g.run('camera.position.equals(firstPersonPosition)'),true);
+  await g.animate('outgoingFlight');
+  assert.equal(g.run('viewingShips'),true);
+  assert.equal(g.run('battleScreen.style.display'),'block');
+  assert.equal(g.run('camera.position.equals(firstPersonPosition)'),true);
+  assert.equal(g.run('camera.quaternion.equals(firstPersonRotation)'),true);
+  const incoming=g.run('[...occupied.keys()][0]');
+  await g.animate("battleShot('"+incoming+"',occupied,computerShots,'')");
+  assert.equal(g.run('viewingShips'),true);
+  assert.equal(g.run('camera.position.equals(firstPersonPosition)'),true);
+  assert.equal(g.run('camera.quaternion.equals(firstPersonRotation)'),true);
+  g.run('returnButton.onclick()');
+  assert.equal(g.run('viewingShips'),false);
+  assert.equal(g.run('battleScreen.style.display'),'none');
+});
+
+test('leaving first-person during a missile does not reopen the view or override the restored camera',async t=>{
+  const g=game(t);g.setup();
+  g.run('const boardCamera=camera.position.clone();shipViewButton.click();const activeFlight=battleShot("J10",enemy,playerShots,"enemy-")');
+  g.frame();
+  g.run('returnButton.onclick()');
+  assert.equal(g.run('camera.position.equals(boardCamera)'),true);
+  await g.animate('activeFlight');
+  assert.equal(g.run('viewingShips'),false);
+  assert.equal(g.run('battleScreen.style.display'),'none');
+  assert.equal(g.run('camera.position.equals(boardCamera)'),true);
+});
+
+test('victory preserves first-person until the player explicitly exits',t=>{
+  const g=game(t);g.setup();
+  g.run('shipViewButton.click()');g.frame();
+  g.run('const victoryCamera=camera.position.clone();showGameEnd(true)');
+  assert.equal(g.run('viewingShips'),true);
+  assert.equal(g.run('camera.position.equals(victoryCamera)'),true);
+  assert.equal(g.run('viewControls.style.display'),'flex');
+  g.frame();
+  g.run('returnButton.onclick()');
+  assert.equal(g.run('viewingShips'),false);
+  assert.equal(g.run('battleScreen.style.display'),'block');
+  assert.equal(g.run('viewControls.style.display'),'none');
+  g.run('endScreenActive=false');g.frame();
 });

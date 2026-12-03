@@ -402,3 +402,6 @@ A disconnected player can refresh the same tab and click **Reconnect**. Their se
 In Ship view, click an enemy grid cell or enter a coordinate such as D5. A white outline marks the selected cell. Click **Fire at D5** to confirm. Dragging changes the camera and never fires. Already-fired cells and firing outside your online turn are rejected. Ship labels display health bars in place of numeric health text.
 
 Classic firing continues to alternate one shot per player. Simultaneous countdown rounds have not been enabled.
+
+
+Ship view remains first-person during outgoing and incoming missile animations and after impacts. Outgoing missiles launch from the selected surviving player ship. Drag-to-look and movement remain available during combat. Only **Exit Ship view** or **Esc** returns to the board; end-of-game panels preserve the current first-person camera until you exit.

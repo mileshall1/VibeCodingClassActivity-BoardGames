@@ -421,11 +421,14 @@ async function battleShot(key,board,shots,prefix,authoritativeResult=null){
       rescuedCrews.set((board===enemy?'enemy:':'player:')+board.get(key),{evacuation,startedAt});
       model.position.y=-2.8;model.rotation.z=.38;
     }
+    if(viewingShips&&!result.startsWith('sunk'))buildFleets();
     return result;
   }
+  const firstPersonAtLaunch=viewingShips;
   playBattleSound('launch');
   createBattleRenderer();
   battleScreen.style.display='block';
+  battleCaption.style.display='';
   document.querySelector('#target').classList.remove('aiming');
   const resize=()=>{renderer.setSize(innerWidth,innerHeight);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();};
   resize();window.addEventListener('resize',resize);
@@ -436,6 +439,14 @@ async function battleShot(key,board,shots,prefix,authoritativeResult=null){
   const firingCells=[...firingBoard].filter(([,name])=>[...firingBoard].some(([k,n])=>n===name&&!firingShots.has(k)));
   const launch=point((firingCells[0]||[...firingBoard][0]||['E5'])[0],!isEnemy);
   launch.y=.8;
+  if(firstPersonAtLaunch && isEnemy){
+    const selectedCells=[...occupied].filter(([,name])=>name===deckSelect.value);
+    if(selectedCells.some(([key])=>!computerShots.has(key))){
+      const positions=selectedCells.map(([key])=>point(key,false));
+      launch.copy(positions[0]).add(positions[positions.length-1]).multiplyScalar(.5);
+      launch.y=.85;
+    }
+  }
   const destination=point(key,isEnemy);destination.y=.25;
   const missile=new THREE.Group();
   const body=new THREE.Mesh(new THREE.CylinderGeometry(.045,.06,.65,10),steel);
@@ -462,10 +473,12 @@ async function battleShot(key,board,shots,prefix,authoritativeResult=null){
           current.y+=Math.sin(Math.PI*t)*7;
           missile.position.copy(current);
           launchEffects.update(elapsed,current);
-          const chase=current.clone().add(chaseOffset);
-          camera.position.lerpVectors(savedCamera,chase,THREE.MathUtils.smoothstep(t,0,.5));
-          lookTarget.copy(current).lerp(destination,.25);
-          camera.lookAt(lookTarget);
+          if(!firstPersonAtLaunch){
+            const chase=current.clone().add(chaseOffset);
+            camera.position.lerpVectors(savedCamera,chase,THREE.MathUtils.smoothstep(t,0,.5));
+            lookTarget.copy(current).lerp(destination,.25);
+            camera.lookAt(lookTarget);
+          }
           const tangent=destination.clone().sub(launch);tangent.y+=Math.PI*7*Math.cos(Math.PI*t);
           missile.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),tangent.normalize());
           battleCaption.textContent=(isEnemy?'Your fleet':'Enemy fleet')+' launches → '+key;
@@ -490,9 +503,11 @@ async function battleShot(key,board,shots,prefix,authoritativeResult=null){
           const age=elapsed-flight,sunk=result.startsWith('sunk'),hit=board.has(key);
           impact.update(age);
 
-          const closeCamera=destination.clone().add(new THREE.Vector3(7,7,9));
-          camera.position.lerpVectors(impactCamera,closeCamera,THREE.MathUtils.smoothstep(age,0,.7));
-          camera.lookAt(destination);
+          if(!firstPersonAtLaunch){
+            const closeCamera=destination.clone().add(new THREE.Vector3(7,7,9));
+            camera.position.lerpVectors(impactCamera,closeCamera,THREE.MathUtils.smoothstep(age,0,.7));
+            camera.lookAt(destination);
+          }
           if(sinkingModel){
             const sinkProgress=THREE.MathUtils.smoothstep(age,0,2.4);
             sinkingModel.position.y=-2.8*sinkProgress;
@@ -513,7 +528,7 @@ async function battleShot(key,board,shots,prefix,authoritativeResult=null){
       requestAnimationFrame(frame);
     });
   }finally{
-    camera.position.copy(savedCamera);camera.quaternion.copy(savedRotation);
+    if(!firstPersonAtLaunch){camera.position.copy(savedCamera);camera.quaternion.copy(savedRotation);}
     if(impact)impact.dispose();
 
     if(sinkingModel){sinkingModel.position.y=-2.8;sinkingModel.rotation.z=.38;}
@@ -522,7 +537,8 @@ async function battleShot(key,board,shots,prefix,authoritativeResult=null){
     missile.traverse(child=>{if(child.geometry)child.geometry.dispose();});
     burst.geometry.dispose();burst.material.dispose();
     window.removeEventListener('resize',resize);
-    battleScreen.style.display='none';
+    battleScreen.style.display=viewingShips?'block':'none';
+    battleCaption.style.display=viewingShips?'none':'';
   }
 }
 
@@ -534,13 +550,14 @@ shipViewButton.disabled=true;
 document.querySelector('h2').after(shipViewButton);
 shipViewButton.id='ship-view';
 let viewingShips=false;
+let shipViewEpoch=0;
 const viewControls=document.createElement('div');
 viewControls.style.cssText='position:absolute;top:16px;left:16px;right:16px;display:none;gap:12px;align-items:center;flex-wrap:wrap;padding:12px;background:#000c;color:white;font:14px Arial;z-index:1';
 const deckSelect=document.createElement('select');
 deckSelect.setAttribute('aria-label','View from ship');
 for(const name of Object.keys(fleet))deckSelect.add(new Option(name,name));
 const returnButton=document.createElement('button');
-returnButton.textContent='Return to targeting (Esc)';
+returnButton.textContent='Exit Ship view (Esc)';
 const viewHelp=document.createElement('span');
 viewHelp.textContent='Drag to look · WASD to move · Click enemy water or enter a coordinate, then Fire';
 const shipTargetInput=document.createElement('input');
@@ -588,7 +605,7 @@ shipTargetInput.oninput=()=>selectShipViewTarget(shipTargetInput.value);
 shipFireButton.onclick=()=>{
   if(!shipViewTarget||!canFireFromShipView())return;
   const target=shipViewTarget;
-  returnButton.onclick();
+  shipTargetInput.value='';selectShipViewTarget(null);
   return Promise.resolve(turn(target)).catch(error=>{message.textContent='Unable to fire: '+error.message;});
 };
 function pickShipViewTarget(event){
@@ -606,6 +623,7 @@ shipViewButton.onclick=()=>{
   if(resolvingTurn || viewingShips || occupied.size!==17 || (!onlineMode && enemy.size!==17))return;
   createBattleRenderer();
   viewingShips=true;
+  const viewEpoch=++shipViewEpoch;
   const savedPosition=camera.position.clone(),savedRotation=camera.quaternion.clone();
   const keys=new Set();
   let yaw=0,pitch=0,dragging=false,lastX=0,lastY=0,startX=0,startY=0,dragDistance=0;
@@ -647,7 +665,7 @@ shipViewButton.onclick=()=>{
   function blur(){keys.clear();dragging=false;}
   function closeView(){
     if(!viewingShips)return;
-    viewingShips=false;
+    viewingShips=false;shipViewEpoch++;
     shipTargetMarker.visible=false;shipViewTarget=null;
     shipFireButton.disabled=true;
     keys.clear();
@@ -661,8 +679,9 @@ shipViewButton.onclick=()=>{
     window.removeEventListener('resize',resizeView);
     camera.position.copy(savedPosition);camera.quaternion.copy(savedRotation);
     viewControls.style.display='none';
-    battleScreen.style.display='none';
-    battleCaption.style.display='';
+    battleScreen.style.display=endScreenActive?'block':'none';
+    battleCaption.style.display=endScreenActive?'none':'';
+    if(endScreenActive)frameWinningFleet(endScreenWon);
     shipViewButton.focus();
   }
   returnButton.onclick=closeView;
@@ -684,7 +703,7 @@ shipViewButton.onclick=()=>{
   returnButton.focus();
   let previous=performance.now();
   function look(now){
-    if(!viewingShips)return;
+    if(!viewingShips||viewEpoch!==shipViewEpoch)return;
     const speed=Math.min((now-previous)/1000,.05)*4;
     previous=now;
     const forward=Number(keys.has('w')||keys.has('arrowup'))-Number(keys.has('s')||keys.has('arrowdown'));
@@ -704,17 +723,21 @@ shipViewButton.onclick=()=>{
 
 // The final screen can reveal both fleets because targeting is complete.
 let endScreenActive=false;
-function showGameEnd(won){
-  createBattleRenderer();
-  endScreenActive=true;
-  buildFleets(true);
-  viewControls.style.display='none';
-  battleCaption.style.display='none';
-  battleScreen.style.display='block';
-  battleScreen.setAttribute('aria-label',won?'Victory':'Defeat');
+let endScreenWon=false;
+function frameWinningFleet(won){
   const center=new THREE.Vector3(won?9:-9,0,won?3:-3);
   camera.position.copy(center).add(new THREE.Vector3(12,13,17));
   camera.lookAt(center);
+}
+function showGameEnd(won){
+  createBattleRenderer();
+  endScreenActive=true;endScreenWon=won;
+  buildFleets(true);
+  if(!viewingShips)viewControls.style.display='none';
+  battleCaption.style.display='none';
+  battleScreen.style.display='block';
+  battleScreen.setAttribute('aria-label',won?'Victory':'Defeat');
+  if(!viewingShips)frameWinningFleet(won);
   const oldPanel=battleScreen.querySelector('.end-panel');
   if(oldPanel)oldPanel.remove();
   const panel=document.createElement('section');
@@ -760,7 +783,7 @@ function showGameEnd(won){
     renderer.setSize(innerWidth,innerHeight);
     camera.aspect=innerWidth/innerHeight;
     camera.updateProjectionMatrix();
-    renderBattle(now/1000);
+    if(!viewingShips)renderBattle(now/1000);
     requestAnimationFrame(renderEnd);
   }
   requestAnimationFrame(renderEnd);

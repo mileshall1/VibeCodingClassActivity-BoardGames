@@ -140,7 +140,7 @@ test('online cinematic respects server result without applying a second shot',as
   assert.equal(g.w.document.querySelectorAll('#history li').length,0);
 });
 
-test('an incoming shot exits Ship view cleanly before the attack animation',async t=>{
+test('an incoming shot preserves Ship view throughout the attack animation',async t=>{
   const {a,b}=await browsers(t);
   a.setup();b.setup();a.click('#fleet-ready');b.click('#fleet-ready');
   await waitFor(()=>a.run('onlineSession.canFire')&&b.run("onlineSession.phase==='battle'"));
@@ -148,7 +148,7 @@ test('an incoming shot exits Ship view cleanly before the attack animation',asyn
   assert.equal(b.run('viewingShips'),true);
   await a.run("turn('J10')");
   await waitFor(()=>b.run('onlineSession.canFire'));
-  assert.equal(b.run('viewingShips'),false);
+  assert.equal(b.run('viewingShips'),true);
   assert.equal(b.run('computerShots.size'),1);
 });
 

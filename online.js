@@ -160,7 +160,6 @@ async function receiveOnlineState(state){
   const shot=state.lastShot;
   if(shot && state.pending && !animatedShots.has(shot.id)){
     animatedShots.add(shot.id);
-    if(viewingShips)returnButton.onclick();
     resolvingTurn=true;
     try{
       const outgoing=shot.seat===state.seat;
