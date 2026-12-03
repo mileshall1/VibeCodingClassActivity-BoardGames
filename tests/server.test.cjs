@@ -164,9 +164,10 @@ test('server rejects malformed messages, invalid rooms, and locked fleet changes
 test('rematch requires both votes, resets fleets in the same room, and rejects stale round actions',async t=>{
   const {app,a,b,created}=await room(t);
   a.send({type:'rematch'});assert.match((await a.error()).message,/Finish/);
-  const state=app.rooms.get(created.room);
   // Arrange a finished match; the win path is already exercised by the full-game test.
-  state.phase='finished';state.winner=0;state.lastShot=null;state.pending=null;
+  await app.store.update(created.room,state=>{
+    state.phase='finished';state.winner=0;state.lastShot=null;state.pending=null;
+  });
   a.send({type:'rematch'});
   const firstVote=await a.state(s=>s.rematch[0]);await b.state(s=>s.rematch[0]);
   assert.equal(firstVote.phase,'finished');assert.deepEqual(firstVote.rematch,[true,false]);

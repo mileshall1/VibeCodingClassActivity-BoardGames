@@ -43,6 +43,7 @@ function connectOnline(action){
   roomStatus.textContent='Connecting…';
   onlineSocket=new WebSocket(url);
   const connection=onlineSocket;
+  let welcomed=false;
   connection.onopen=()=>sendOnline(action);
   connection.onmessage=event=>{
     onlineQueue=onlineQueue.then(async()=>{
@@ -50,10 +51,10 @@ function connectOnline(action){
       const message=JSON.parse(event.data);
       if(message.type==='error'){
         onlineShotRequested=false;roomStatus.textContent=message.message;
-        if(!onlineSession){reconnectRoom.hidden=!savedSeat();onlineSocket=null;connection.close();}
+        if(!welcomed){reconnectRoom.hidden=!savedSeat();onlineSocket=null;connection.close();}
         return;
       }
-      if(message.type==='state')await receiveOnlineState(message);
+      if(message.type==='state'){welcomed=true;await receiveOnlineState(message);}
     }).catch(error=>{
       onlineShotRequested=false;
       roomStatus.textContent='Unable to display the battle: '+error.message;

@@ -383,7 +383,7 @@ Two tabs can test on one computer. For two devices on the same network, open `ht
 
 The server owns fleet validation, hit results, repeated-shot checks, and turn order. Opponents receive only enemy cells revealed by hits until the game finishes. Both browsers acknowledge the attack animation before the next shot is enabled.
 
-A disconnected player can refresh the same tab and click **Reconnect**. Their seat is saved in that tab's session storage. Play pauses while a player is disconnected. Rooms are held in server memory and expire after ten minutes with neither player connected. Restarting the server clears all rooms. **Reset fleet** and **New room** leave the current room and start fresh. **Rematch** keeps both seats and the same room code after both players agree.
+A disconnected player can refresh the same tab and click **Reconnect**. Their seat is saved in that tab's session storage. Play pauses while a player is disconnected. With REDIS_URL configured, rooms live in shared Redis storage and survive backend restarts. Inactive rooms expire after ten minutes. Local development without Redis uses process memory, which is cleared on restart. **Reset fleet** and **New room** leave the current room and start fresh. **Rematch** keeps both seats and the same room code after both players agree.
 
 `npm run test:coverage` includes the browser game, online client, and Node server. Multiplayer tests connect real WebSocket clients, test two independent browser DOM sessions, play a full game, verify fleet privacy and reconnect behavior, and reject invalid or out-of-turn actions.
 
@@ -405,3 +405,30 @@ Classic firing continues to alternate one shot per player. Simultaneous countdow
 
 
 Ship view remains first-person during outgoing and incoming missile animations and after impacts. Outgoing missiles launch from the selected surviving player ship. Drag-to-look and movement remain available during combat. Only **Exit Ship view** or **Esc** returns to the board; end-of-game panels preserve the current first-person camera until you exit.
+
+
+## Shared Redis room storage
+
+Use Redis before running multiple server instances. All instances must use the same **REDIS_URL** and **REDIS_PREFIX**. Production mode refuses to start without REDIS_URL. Local development can still run with in-memory rooms when REDIS_URL is absent.
+
+1. Provision a Redis instance supporting standard Redis TCP/TLS and Pub/Sub.
+2. Set **REDIS_URL** to its connection URL, using **rediss://** for TLS.
+3. Set **REDIS_PREFIX** to a shared deployment namespace such as **battleship:production**. Use separate namespaces for preview deployments.
+4. Set **NODE_ENV=production**, then run **npm start** on your Node/WebSocket host.
+
+For local Redis, copy **.env.example** to **.env** and update the connection URL. npm start loads .env if present. Keep Redis credentials in environment variables or the ignored .env file.
+
+Room fleets, turns, shots, history, pending animation acknowledgements, and rematches are stored together. Optimistic Redis transactions atomically commit one action at a time, preventing concurrent joins or shots from overwriting each other. Pub/Sub notifies every server, and a periodic resync covers missed notifications after a subscription reconnect.
+
+Only sockets remain local to a server. Private fleet snapshots are built per player. Connections have a 75-second lease renewed by heartbeat responses. A normal disconnect releases its seat immediately; an abrupt server failure lets a reconnect recover the seat once the old lease expires. Backend restarts preserve rooms when Redis remains available. Redis durability itself depends on the database provider's persistence configuration.
+
+### Redis integration tests
+
+```sh
+TEST_REDIS_URL=redis://127.0.0.1:6379 npm run test:redis
+TEST_REDIS_URL=redis://127.0.0.1:6379 npm run test:coverage
+```
+
+Tests use unique temporary key prefixes. They exercise real Redis connections and two separate Node processes, including a complete private match and rematch, simultaneous transactions, competing joins, room expiration, backend restart, and abrupt-crash recovery. The Redis-specific cases are explicitly skipped in the ordinary test suite when TEST_REDIS_URL is not supplied.
+
+The application code is ready for shared Redis. A hosted Redis URL and deployment configuration are still required before public deployment.

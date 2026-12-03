@@ -4,10 +4,10 @@ if(process.env.BATTLESHIP_COVERAGE){
   const path=require('node:path');
   const Module=require('node:module');
   const {createInstrumenter}=require('istanbul-lib-instrument');
-  const filename=path.resolve(__dirname,'../server.cjs');
+  const filenames=new Set(['server.cjs','room-store.cjs','room-rules.cjs'].map(file=>path.resolve(__dirname,'..',file)));
   const original=Module._extensions['.cjs']||Module._extensions['.js'];
   Module._extensions['.cjs']=(module,file)=>{
-    if(file===filename){
+    if(filenames.has(file)){
       const source=createInstrumenter().instrumentSync(fs.readFileSync(file,'utf8'),file);
       module._compile(source,file);
     }else original(module,file);
