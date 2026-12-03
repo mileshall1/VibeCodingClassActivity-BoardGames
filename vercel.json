@@ -7,10 +7,13 @@
   "functions": {
     "api/socket.mjs": {
       "maxDuration": 300,
-      "includeFiles": ["server.cjs", "room-store.cjs", "room-rules.cjs"]
+      "includeFiles": "{server,room-store,room-rules}.cjs"
     }
   },
   "rewrites": [
-    {"source": "/socket", "destination": "/api/socket"}
+    {
+      "source": "/socket",
+      "destination": "/api/socket"
+    }
   ]
 }
