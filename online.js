@@ -29,7 +29,7 @@ function sendOnline(message){
     roomStatus.textContent='Disconnected. Reconnect to continue.';
     return false;
   }
-  onlineSocket.send(JSON.stringify(message));
+  onlineSocket.send(JSON.stringify({...message,...(['place','fire','ack','rematch'].includes(message.type)?{round:onlineSession?.round}:{})}));
   return true;
 }
 function connectOnline(action){
@@ -125,10 +125,12 @@ function drawOnlineBoards(state){
 async function receiveOnlineState(state){
   latestOnlineState=state;
   const previous=onlineSession;
+  if(previous&&previous.round!==state.round)resetOnlineRound();
   onlineSession={...state,locked:state.ready[state.seat]};
   onlineShotRequested=false;
   savedSeat({room:state.room,token:state.token});
   modeSelect.disabled=true;
+  copyInviteButton.hidden=false;
   reconnectRoom.hidden=true;
   document.querySelector('#room-code').value=state.room;
   document.querySelector('#create-room').disabled=true;
@@ -175,6 +177,7 @@ async function receiveOnlineState(state){
   // Newer messages remain serialized until this animation has completed.
   if(finished){
     if(!endScreenActive)showGameEnd(state.winner===state.seat);
+    updateRematchStatus();
   }else{
     message.textContent=state.canFire?'Your turn. Choose a coordinate.':'Waiting for Player '+(state.turn+1)+'.';
     if(!state.connected.every(Boolean))message.textContent='Opponent disconnected. The game is paused until they reconnect.';
@@ -194,5 +197,76 @@ function restartGame(){
     try{sessionStorage.removeItem('battleship-seat');}catch{}
     if(onlineSocket)onlineSocket.close();
   }
-  location.reload();
+  const fresh=new URL(location.href);fresh.search='';fresh.hash='';location.assign(fresh.href);
+}
+
+const copyInviteButton=document.querySelector('#copy-invite');
+const inviteField=document.querySelector('#invite-link');
+function roomInviteURL(){
+  const url=new URL(location.href);
+  url.search='';url.hash='';
+  url.searchParams.set('room',onlineSession.room);
+  return url.href;
+}
+copyInviteButton.onclick=async()=>{
+  if(!onlineSession)return;
+  const link=roomInviteURL();
+  inviteField.value=link;
+  try{
+    if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');
+    await navigator.clipboard.writeText(link);
+    roomStatus.textContent='Invite copied. Share this link with Player 2.';
+  }catch{
+    inviteField.hidden=false;inviteField.focus();inviteField.select();
+    roomStatus.textContent='Copy the invite link shown here.';
+  }
+};
+function requestRematch(){
+  if(!onlineSession||onlineSession.phase!=='finished')return;
+  sendOnline({type:'rematch'});
+}
+function updateRematchStatus(){
+  const button=document.querySelector('#request-rematch');
+  const status=document.querySelector('.rematch-status');
+  if(!button||!status||!onlineSession)return;
+  const votes=onlineSession.rematch||[false,false];
+  button.disabled=!!votes[onlineSession.seat];
+  status.textContent=votes[onlineSession.seat]?'Rematch requested. Waiting for your opponent.':votes[1-onlineSession.seat]?'Your opponent wants a rematch.':'Both players must choose Rematch to start again.';
+}
+function resetOnlineRound(){
+  endScreenActive=false;
+  if(viewingShips)returnButton.onclick();
+  battleScreen.style.display='none';
+  battleScreen.querySelector('.end-panel')?.remove();
+  battleCaption.style.display='';
+  occupied.clear();enemy.clear();playerShots.clear();computerShots.clear();targets.clear();
+  availableShips.clear();placementHistory.length=0;
+  selected=null;previewStart=null;finished=false;resolvingTurn=false;
+  onlineShotRequested=false;animatedShots.clear();
+  for(const {evacuation} of rescuedCrews.values())evacuation.dispose();
+  rescuedCrews.clear();
+  disposeGroup(effects);disposeGroup(fleetLayer);
+  for(const cell of grid.querySelectorAll('button')){
+    cell.replaceChildren();cell.className='';cell.setAttribute('aria-label',cell.id);
+  }
+  for(const [name,size] of Object.entries(fleet)){
+    availableShips.add(name);
+    const card=document.getElementById(name);
+    card.disabled=false;card.draggable=true;card.classList.remove('deployed');
+    card.setAttribute('aria-pressed','false');
+    updateHealth(name,size);card.querySelector('progress').classList.remove('damage-flash');
+  }
+  document.querySelector('#target').replaceChildren();
+  document.querySelector('#opponent').hidden=true;
+  document.querySelector('#history ol').replaceChildren();
+  document.querySelector('#history').hidden=true;
+  document.querySelector('#setup').hidden=false;
+  readyFleet.disabled=true;undoButton.disabled=true;rotateButton.disabled=true;shipViewButton.disabled=true;
+  readyFleet.focus();
+}
+const invitedRoom=new URL(location.href).searchParams.get('room');
+if(invitedRoom && /^[A-F0-9]{6}$/i.test(invitedRoom)){
+  modeSelect.value='online';modeSelect.onchange();
+  document.querySelector('#room-code').value=invitedRoom.toUpperCase();
+  roomStatus.textContent='Room code filled from your invitation. Click Join room.';
 }

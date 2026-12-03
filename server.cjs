@@ -29,7 +29,7 @@ function createGameServer(){
   const allowed=new Map([
     ['/','battleship.html'],['/battleship.html','battleship.html'],
     ['/game.js','game.js'],['/battle-scene.js','battle-scene.js'],['/online.js','online.js'],
-    ['/three.min.js','three.min.js'],['/army-thin.woff2','army-thin.woff2']
+    ['/experience.js','experience.js'],['/three.min.js','three.min.js'],['/army-thin.woff2','army-thin.woff2']
   ]);
   const server=http.createServer((req,res)=>{
     const file=allowed.get(new URL(req.url,'http://localhost').pathname);
@@ -46,7 +46,7 @@ function createGameServer(){
     const enemyBoard=opponent?.board||new Map();
     const visibleEnemy=[...enemyBoard].filter(([key])=>room.winner!==null||own.shots.has(key));
     return {
-      type:'state',room:room.code,seat,token:own.token,phase:room.phase,
+      type:'state',room:room.code,seat,token:own.token,phase:room.phase,round:room.round,rematch:[room.rematch.has(0),room.rematch.has(1)],
       connected:room.players.map(connected),ready:room.players.map(p=>!!p?.board),
       own:[...(own.board||[])],enemy:visibleEnemy,
       shots:[...own.shots],incoming:[...(opponent?.shots||[])],
@@ -70,7 +70,7 @@ function createGameServer(){
           if(msg.type==='create'){
             let code;
             do{code=crypto.randomBytes(3).toString('hex').toUpperCase();}while(rooms.has(code));
-            room={code,players:[player(ws),null],phase:'waiting',turn:0,winner:null,history:[],lastShot:null,pending:null,touched:Date.now()};
+            room={code,players:[player(ws),null],phase:'waiting',round:1,rematch:new Set(),turn:0,winner:null,history:[],lastShot:null,pending:null,touched:Date.now()};
             rooms.set(code,room);seat=0;
           }else{
             room=rooms.get(String(msg.room||'').trim().toUpperCase());
@@ -92,6 +92,7 @@ function createGameServer(){
         if(!room)throw Error('Create or join a room first.');
         const own=room.players[seat],opponent=room.players[1-seat];
         room.touched=Date.now();
+        if(msg.round!==room.round)throw Error('This action belongs to a different round.');
         if(msg.type==='place'){
           if(room.phase!=='setup'||own.board)throw Error('Fleet is already locked or room is not ready.');
           own.board=validateFleet(msg.fleet);
@@ -116,7 +117,16 @@ function createGameServer(){
             room.pending.acks.add(seat);
             if(room.pending.acks.size===2)room.pending=null;
           }
+        }else if(msg.type==='rematch'){
+          if(room.phase!=='finished')throw Error('Finish the current game before requesting a rematch.');
+          room.rematch.add(seat);
         }else throw Error('Unknown action.');
+        if(room.phase==='finished'&&room.rematch.size===2&&!room.pending){
+          room.round++;
+          room.phase='setup';room.winner=null;room.turn=0;
+          room.history=[];room.lastShot=null;room.rematch.clear();
+          for(const p of room.players){p.board=null;p.shots.clear();}
+        }
         broadcast(room);
       }catch(error){send(ws,{type:'error',message:error.message});}
     });

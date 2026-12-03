@@ -40,7 +40,7 @@ function game(t,options={}) {
   Object.defineProperty(w.performance, 'now', { value: () => now });
   const context = dom.getInternalVMContext();
   const run = source => vm.runInContext(source, context);
-  for (const file of ['game.js', 'battle-scene.js','online.js']) {
+  for (const file of ['experience.js','game.js', 'battle-scene.js','online.js']) {
     let source = fs.readFileSync(path.join(root, file), 'utf8');
     if (process.env.BATTLESHIP_COVERAGE) {
       const { createInstrumenter } = require('istanbul-lib-instrument');

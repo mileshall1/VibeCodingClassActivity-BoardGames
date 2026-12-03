@@ -383,6 +383,15 @@ Two tabs can test on one computer. For two devices on the same network, open `ht
 
 The server owns fleet validation, hit results, repeated-shot checks, and turn order. Opponents receive only enemy cells revealed by hits until the game finishes. Both browsers acknowledge the attack animation before the next shot is enabled.
 
-A disconnected player can refresh the same tab and click **Reconnect**. Their seat is saved in that tab's session storage. Play pauses while a player is disconnected. Rooms are held in server memory and expire after ten minutes with neither player connected. Restarting the server clears all rooms. **Reset fleet** and **Play again** leave the current room and start fresh.
+A disconnected player can refresh the same tab and click **Reconnect**. Their seat is saved in that tab's session storage. Play pauses while a player is disconnected. Rooms are held in server memory and expire after ten minutes with neither player connected. Restarting the server clears all rooms. **Reset fleet** and **New room** leave the current room and start fresh. **Rematch** keeps both seats and the same room code after both players agree.
 
 `npm run test:coverage` includes the browser game, online client, and Node server. Multiplayer tests connect real WebSocket clients, test two independent browser DOM sessions, play a full game, verify fleet privacy and reconnect behavior, and reject invalid or out-of-turn actions.
+
+
+## Audio, invitations, and rematches
+
+- **Mute sound / Enable sound** controls synthesized launch, splash, hit, and explosion audio on both the board and battle screens. Audio starts after a user interaction. Mute and animation settings are saved in the browser.
+- **Animations** offers Normal, Fast, and Skip. Each player chooses their own speed. Online turn validation still waits for both clients to finish or skip the current shot.
+- **Copy invite link** shares only the room code, never a private seat token. Opening the link fills Online mode and the room code. If clipboard access is unavailable, the link appears in a selected field for manual copying. A localhost invite works on the same computer; use a reachable LAN or hosted server URL for other players.
+- **Rematch** appears on online end screens. Both players must agree. The server then clears fleets, shots, history, damage, and rescue effects for a new private placement phase in the same room. Player 1 starts again. Round identifiers reject stale commands from the previous game.
+- Smoke grows larger and gains a second plume as a ship loses more of its cells. Rescued crew are preserved in Ship view even when sinking animations are skipped.

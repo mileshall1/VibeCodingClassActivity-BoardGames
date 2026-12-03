@@ -108,7 +108,27 @@ test('a complete online game displays the winner, defeat, stats, and revealed fi
   assert.equal(a.run('playerShots.size'),17);
   assert.equal(a.w.document.querySelector('.battle-stats thead th:last-child').textContent,'Opponent');
   assert.equal(a.run('onlineSession.canFire'),false);
-  a.run('endScreenActive=false');b.run('endScreenActive=false');
+  const room=a.run('onlineSession.room');
+  a.click('#request-rematch');
+  await waitFor(()=>b.w.document.querySelector('.rematch-status').textContent.includes('opponent wants'));
+  assert.equal(a.w.document.querySelector('#request-rematch').disabled,true);
+  b.click('#request-rematch');
+  await waitFor(()=>a.run('onlineSession.round===2')&&b.run('onlineSession.round===2'));
+  for(const g of [a,b]){
+    assert.equal(g.run('onlineSession.room'),room);
+    assert.equal(g.run('occupied.size+enemy.size+playerShots.size+computerShots.size'),0);
+    assert.equal(g.run('rescuedCrews.size'),0);
+    assert.equal(g.run('finished'),false);
+    assert.equal(g.w.document.querySelector('#setup').hidden,false);
+    assert.equal(g.w.document.querySelector('.end-panel'),null);
+    assert.equal(g.w.document.querySelectorAll('#bank button:disabled').length,0);
+  }
+  a.setup();b.setup();a.click('#fleet-ready');b.click('#fleet-ready');
+  await waitFor(()=>a.run('onlineSession.canFire'));
+  await a.run("turn('J10')");
+  await waitFor(()=>b.run('onlineSession.canFire'));
+  assert.equal(a.run('onlineSession.history.length'),1);
+  assert.equal(a.run('animatedShots.size'),1);
 });
 
 test('online cinematic respects server result without applying a second shot',async t=>{
@@ -130,4 +150,26 @@ test('an incoming shot exits Ship view cleanly before the attack animation',asyn
   await waitFor(()=>b.run('onlineSession.canFire'));
   assert.equal(b.run('viewingShips'),false);
   assert.equal(b.run('computerShots.size'),1);
+});
+
+test('room invites copy a room-only URL and provide a manual fallback',async t=>{
+  const {a,code}=await browsers(t);
+  let copied;
+  Object.defineProperty(a.w.navigator,'clipboard',{configurable:true,value:{writeText:async value=>{copied=value;}}});
+  await a.run('copyInviteButton.onclick()');
+  const url=new URL(copied);
+  assert.equal(url.searchParams.get('room'),code);
+  assert.deepEqual([...url.searchParams.keys()],['room']);
+  assert.ok(!copied.includes(a.run('onlineSession.token')));
+  Object.defineProperty(a.w.navigator,'clipboard',{value:{writeText:async()=>{throw Error('Permission denied');}}});
+  await a.run('copyInviteButton.onclick()');
+  assert.equal(a.w.document.querySelector('#invite-link').hidden,false);
+  assert.equal(a.w.document.querySelector('#invite-link').value,copied);
+});
+
+test('an invitation preselects Online and fills the correct room code',t=>{
+  const g=game(t,{url:'http://localhost:8000/battleship.html?room=abc123'});
+  assert.equal(g.run('onlineMode'),true);
+  assert.equal(g.w.document.querySelector('#room-code').value,'ABC123');
+  assert.equal(g.w.document.querySelector('#online-lobby').hidden,false);
 });

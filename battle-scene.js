@@ -14,6 +14,12 @@ function createBattleRenderer(){
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=THREE.PCFSoftShadowMap;
   renderer.domElement.style.cssText='width:100%;height:100%;display:block';
+  const sceneMute=document.createElement('button');
+  sceneMute.setAttribute('data-sound-toggle','');
+  sceneMute.style.cssText='position:absolute;right:16px;top:80px;z-index:3';
+  sceneMute.onclick=soundToggle.onclick;
+  battleScreen.append(sceneMute);
+  updateSoundButton();
   battleScreen.append(renderer.domElement,battleCaption);
 }
 const scene=new THREE.Scene();
@@ -212,9 +218,16 @@ function updateFire(time){
       const fire=new THREE.Mesh(new THREE.ConeGeometry(.19,.7,6),flameMaterial);
       fire.position.copy(p);fire.position.y=.65;
       fire.scale.y=1+.25*Math.sin(time*19+p.x);effects.add(fire);
-      const smoke=new THREE.Mesh(new THREE.SphereGeometry(.25,6,5),smokeMaterial);
-      smoke.position.copy(p);smoke.position.y=1.3+(time*.5%1);smoke.position.x+=Math.sin(time+p.z)*.15;
+      const damage=shipCells.filter(([k])=>shots.has(k)).length/fleet[name];
+      const smokeSize=.16+damage*.33;
+      const smoke=new THREE.Mesh(new THREE.SphereGeometry(smokeSize,8,6),smokeMaterial);
+      smoke.position.copy(p);smoke.position.y=1.1+damage*.6+(time*.5%1);smoke.position.x+=Math.sin(time+p.z)*.15;
       effects.add(smoke);
+      if(damage>=.5){
+        const plume=new THREE.Mesh(new THREE.SphereGeometry(smokeSize*.8,8,6),smokeMaterial);
+        plume.position.copy(smoke.position).add(new THREE.Vector3(.18,.45,.08));
+        effects.add(plume);
+      }
     }
   }
 }
@@ -393,6 +406,24 @@ function createLaunchEffects(origin){
   };
 }
 async function battleShot(key,board,shots,prefix,authoritativeResult=null){
+  const animationSpeed=currentAnimationSpeed();
+  if(animationSpeed===0){
+    if(authoritativeResult)shots.add(key);
+    const result=authoritativeResult||shoot(key,board,shots,prefix);
+    playBattleSound(result.startsWith('sunk')?'sunk':result.startsWith('hit')?'hit':'miss');
+    if(result.startsWith('sunk')){
+      buildFleets();
+      const model=fleetLayer.children.find(ship=>ship.userData.shipName===board.get(key)&&ship.userData.isEnemy===(board===enemy));
+      model.position.y=0;model.rotation.z=0;
+      const evacuation=createEvacuation(model);
+      const startedAt=performance.now()/1000-2;
+      evacuation.update(2);
+      rescuedCrews.set((board===enemy?'enemy:':'player:')+board.get(key),{evacuation,startedAt});
+      model.position.y=-2.8;model.rotation.z=.38;
+    }
+    return result;
+  }
+  playBattleSound('launch');
   createBattleRenderer();
   battleScreen.style.display='block';
   document.querySelector('#target').classList.remove('aiming');
@@ -424,7 +455,7 @@ async function battleShot(key,board,shots,prefix,authoritativeResult=null){
   try{
     return await new Promise(resolve=>{
       function frame(now){
-        const elapsed=(now-start)/1000,flight=1.8;
+        const elapsed=(now-start)/1000*animationSpeed,flight=1.8;
         if(elapsed<flight){
           const t=elapsed/flight;
           const current=launch.clone().lerp(destination,t);
@@ -444,6 +475,7 @@ async function battleShot(key,board,shots,prefix,authoritativeResult=null){
           if(result===null){
             if(authoritativeResult)shots.add(key);
             result=authoritativeResult||shoot(key,board,shots,prefix);
+            playBattleSound(result.startsWith('sunk')?'sunk':result.startsWith('hit')?'hit':'miss');
             buildFleets();
             burst.position.copy(destination);
             impact=createImpact(destination,board.has(key),result.startsWith('sunk'));
@@ -630,9 +662,16 @@ function showGameEnd(won){
   if(!won)title.style.color='#ff795e';
   const detail=document.createElement('p');
   detail.textContent=won?'All five enemy ships sunk. Your surviving fleet holds the water.':'Your fleet has been sunk. The enemy fleet holds the water.';
+  const rematch=document.createElement('button');
+  rematch.id='request-rematch';rematch.textContent='Rematch';
+  rematch.hidden=!onlineMode;
+  rematch.onclick=()=>requestRematch();
+  const rematchStatus=document.createElement('p');
+  rematchStatus.className='rematch-status';
+  rematchStatus.setAttribute('aria-live','polite');
   const again=document.createElement('button');
   again.id='play-again';
-  again.textContent='Play again';
+  again.textContent=onlineMode?'New room':'Play again';
   again.onclick=()=>{endScreenActive=false;restartGame();};
   const statsTable=document.createElement('table');
   statsTable.className='battle-stats';
@@ -646,8 +685,9 @@ function showGameEnd(won){
   }
   if(onlineMode)statsTable.querySelector('thead th:last-child').textContent='Opponent';
   statsTable.append(body);
-  panel.append(title,detail,statsTable,again);
+  panel.append(title,detail,statsTable,rematch,rematchStatus,again);
   battleScreen.append(panel);
+  if(onlineMode)updateRematchStatus();
   again.focus();
   function renderEnd(now){
     if(!endScreenActive)return;

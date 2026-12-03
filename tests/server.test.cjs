@@ -18,8 +18,10 @@ async function start(t){
   async function client(){
     const ws=new WebSocket(address.replace('http:','ws:')+'/socket');
     const messages=[],waiters=[];
+    let round;
     ws.on('message',raw=>{
       const message=JSON.parse(raw);
+      if(message.type==='state')round=message.round;
       const waiter=waiters.find(item=>item.match(message));
       if(waiter){waiters.splice(waiters.indexOf(waiter),1);clearTimeout(waiter.timer);waiter.resolve(message);}
       else messages.push(message);
@@ -27,7 +29,7 @@ async function start(t){
     await once(ws,'open');
     return {
       ws,
-      send:message=>ws.send(JSON.stringify(message)),
+      send:message=>ws.send(JSON.stringify({...message,...(['place','fire','ack','rematch','invalid'].includes(message.type)?{round:message.round??round}:{})})),
       next(match=()=>true){
         const index=messages.findIndex(match);
         if(index>=0)return Promise.resolve(messages.splice(index,1)[0]);
@@ -157,4 +159,25 @@ test('server rejects malformed messages, invalid rooms, and locked fleet changes
   a.send({type:'create'});assert.match((await a.error()).message,/Already/);
   a.send({type:'place',fleet:fleet()});assert.match((await a.error()).message,/locked/);
   b.send({type:'invalid'});assert.match((await b.error()).message,/Unknown/);
+});
+
+test('rematch requires both votes, resets fleets in the same room, and rejects stale round actions',async t=>{
+  const {app,a,b,created}=await room(t);
+  a.send({type:'rematch'});assert.match((await a.error()).message,/Finish/);
+  const state=app.rooms.get(created.room);
+  // Arrange a finished match; the win path is already exercised by the full-game test.
+  state.phase='finished';state.winner=0;state.lastShot=null;state.pending=null;
+  a.send({type:'rematch'});
+  const firstVote=await a.state(s=>s.rematch[0]);await b.state(s=>s.rematch[0]);
+  assert.equal(firstVote.phase,'finished');assert.deepEqual(firstVote.rematch,[true,false]);
+  b.send({type:'rematch'});
+  const rematch=await a.state(s=>s.round===2);await b.state(s=>s.round===2);
+  assert.equal(rematch.room,created.room);assert.equal(rematch.phase,'setup');
+  assert.deepEqual(rematch.own,[]);assert.deepEqual(rematch.enemy,[]);
+  assert.deepEqual(rematch.shots,[]);assert.deepEqual(rematch.ready,[false,false]);
+  a.send({type:'place',round:1,fleet:fleet()});
+  assert.match((await a.error()).message,/different round/);
+  a.send({type:'place',fleet:fleet()});await a.state(s=>s.ready[0]);await b.state(s=>s.ready[0]);
+  b.send({type:'place',fleet:fleet()});
+  assert.equal((await a.state(s=>s.phase==='battle')).canFire,true);
 });
