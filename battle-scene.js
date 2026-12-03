@@ -231,6 +231,29 @@ function updateFire(time){
     }
   }
 }
+const shotTiles=new THREE.Group();
+scene.add(shotTiles);
+const hitTileMaterial=new THREE.MeshBasicMaterial({color:0xd51d25,transparent:true,opacity:.78,side:THREE.DoubleSide,depthWrite:false});
+const missTileMaterial=new THREE.MeshBasicMaterial({color:0x00ff00,transparent:true,opacity:.65,side:THREE.DoubleSide,depthWrite:false});
+let shotTileSignature=null;
+function updateShotTiles(){
+  const tiles=[];
+  for(const isEnemy of [true,false]){
+    const board=isEnemy?enemy:occupied,shots=isEnemy?playerShots:computerShots;
+    for(const key of shots)tiles.push({key,isEnemy,hit:board.has(key)});
+  }
+  const signature=tiles.map(tile=>(tile.isEnemy?'enemy':'own')+tile.key+tile.hit).join('|');
+  if(signature===shotTileSignature)return;
+  shotTileSignature=signature;
+  disposeGroup(shotTiles);
+  for(const tile of tiles){
+    const square=new THREE.Mesh(new THREE.PlaneGeometry(.96,.96),tile.hit?hitTileMaterial:missTileMaterial);
+    square.rotation.x=-Math.PI/2;
+    square.position.copy(point(tile.key,tile.isEnemy));square.position.y=.025;
+    square.userData={key:tile.key,isEnemy:tile.isEnemy,hit:tile.hit};
+    shotTiles.add(square);
+  }
+}
 const rescuedCrews=new Map();
 function renderBattle(time){
   for(const {evacuation,startedAt} of rescuedCrews.values()){
@@ -243,6 +266,7 @@ function renderBattle(time){
   }
   position.needsUpdate=true;
   updateFire(time);
+  updateShotTiles();
   renderer.render(scene,camera);
   updateShipLabels();
 }

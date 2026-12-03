@@ -327,3 +327,15 @@ test('victory preserves first-person until the player explicitly exits',t=>{
   assert.equal(g.run('viewControls.style.display'),'none');
   g.run('endScreenActive=false');g.frame();
 });
+
+test('3D grids fill only fired cells red for hits and green for misses on both fleets',t=>{
+  const g=game(t);g.setup();
+  g.run("const hit=[...enemy.keys()][0],miss=coordinates.find(key=>!enemy.has(key)),ownHit=[...occupied.keys()][0];playerShots.add(hit);playerShots.add(miss);computerShots.add(ownHit);updateShotTiles()");
+  assert.equal(g.run('shotTiles.children.length'),3);
+  assert.equal(g.run('shotTiles.children.filter(tile=>tile.userData.hit).every(tile=>tile.material.color.getHex()===0xd51d25)'),true);
+  assert.equal(g.run('shotTiles.children.find(tile=>!tile.userData.hit).material.color.getHex()'),0x00ff00);
+  g.run('const existingTile=shotTiles.children[0];updateShotTiles()');
+  assert.equal(g.run('shotTiles.children[0]===existingTile'),true);
+  g.run('playerShots.clear();computerShots.clear();updateShotTiles()');
+  assert.equal(g.run('shotTiles.children.length'),0);
+});
