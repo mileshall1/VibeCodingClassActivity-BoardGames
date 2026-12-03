@@ -160,3 +160,7 @@ vite.config.ts.timestamp-*
 node_modules/
 coverage/
 .DS_Store
+
+# Deployment build output and local project settings
+public/
+.vercel/

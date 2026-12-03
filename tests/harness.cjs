@@ -25,6 +25,7 @@ function game(t,options={}) {
     if (process.env.BATTLESHIP_COVERAGE) {
       fs.writeFileSync(path.join(process.env.BATTLESHIP_COVERAGE, process.pid+'-'+coverageRun+++'.json'), JSON.stringify(w.__coverage__));
     }
+    w.dispatchEvent(new w.Event('pagehide'));
     w.close();
   });
   activeDocument = w.document;

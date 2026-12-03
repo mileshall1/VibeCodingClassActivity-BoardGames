@@ -173,3 +173,15 @@ test('an invitation preselects Online and fills the correct room code',t=>{
   assert.equal(g.w.document.querySelector('#room-code').value,'ABC123');
   assert.equal(g.w.document.querySelector('#online-lobby').hidden,false);
 });
+
+test('an interrupted deployment connection reconnects automatically to its private room',async t=>{
+  const {a,b}=await browsers(t);
+  a.setup();b.setup();a.click('#fleet-ready');b.click('#fleet-ready');
+  await waitFor(()=>a.run('onlineSession.canFire'));
+  const room=a.run('onlineSession.room');
+  a.run('const previousConnection=onlineSocket;onlineSocket.close()');
+  await waitFor(()=>a.run('onlineSocket!==previousConnection&&onlineSocket.readyState===1&&onlineSession.canFire'));
+  assert.equal(a.run('onlineSession.room'),room);
+  assert.equal(a.run('occupied.size'),17);
+  assert.equal(a.run('enemy.size'),0);
+});

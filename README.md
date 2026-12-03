@@ -432,3 +432,20 @@ TEST_REDIS_URL=redis://127.0.0.1:6379 npm run test:coverage
 Tests use unique temporary key prefixes. They exercise real Redis connections and two separate Node processes, including a complete private match and rematch, simultaneous transactions, competing joins, room expiration, backend restart, and abrupt-crash recovery. The Redis-specific cases are explicitly skipped in the ordinary test suite when TEST_REDIS_URL is not supplied.
 
 The application code is ready for shared Redis. A hosted Redis URL and deployment configuration are still required before public deployment.
+
+
+## Vercel deployment
+
+The Vercel project uses the repository root, **Other** as the framework, and the checked-in **vercel.json**. The build command is **npm run build** and its output directory is **public**. Only the browser HTML, JavaScript, and font are copied into that directory; server files, tests, and credentials stay outside the static site.
+
+The Node function in **api/socket.mjs** exports the existing HTTP/WebSocket server. The **/socket** rewrite reaches that function, and the server accepts both the original and rewritten endpoint paths. The function uses a 300-second maximum duration. Enable Fluid Compute in the Vercel project if it is not already enabled.
+
+Configure these server-only environment variables before deployment:
+
+- **REDIS_URL** — hosted Redis TCP/TLS connection URL, using rediss:// for TLS.
+- **REDIS_PREFIX** — shared production namespace, for example battleship:production. Use another namespace for preview deployments.
+- **NODE_ENV** — production.
+
+The client automatically reconnects with backoff when a WebSocket reaches its deployment duration limit. Redis restores the private seat and current game. Reconnect stops when the user leaves the room, or when a seat has explicitly moved to another connection.
+
+Run **npm run build** locally to verify the public asset bundle. Account sign-in and a hosted Redis database are required to complete an actual Vercel deployment.

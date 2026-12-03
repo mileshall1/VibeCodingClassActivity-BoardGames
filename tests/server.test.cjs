@@ -10,8 +10,8 @@ function fleet(){
   }
   return entries;
 }
-async function start(t){
-  const app=createGameServer();
+async function start(t,options={}){
+  const app=createGameServer(options);
   app.server.listen(0,'127.0.0.1');await once(app.server,'listening');
   t.after(()=>app.close());
   const address='http://127.0.0.1:'+app.server.address().port;
@@ -181,4 +181,16 @@ test('rematch requires both votes, resets fleets in the same room, and rejects s
   a.send({type:'place',fleet:fleet()});await a.state(s=>s.ready[0]);await b.state(s=>s.ready[0]);
   b.send({type:'place',fleet:fleet()});
   assert.equal((await a.state(s=>s.phase==='battle')).canFire,true);
+});
+
+test('Vercel websocket routing accepts original and rewritten endpoint paths',async t=>{
+  const {address}=await start(t,{socketPaths:['/socket','/api/socket']});
+  for(const endpoint of ['/socket','/api/socket']){
+    const ws=new WebSocket(address.replace('http:','ws:')+endpoint);
+    await once(ws,'open');
+    ws.send(JSON.stringify({type:'create'}));
+    const [raw]=await once(ws,'message');
+    assert.equal(JSON.parse(raw).phase,'waiting');
+    ws.close();await once(ws,'close');
+  }
 });

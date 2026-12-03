@@ -8,6 +8,19 @@ let onlineQueue=Promise.resolve();
 let latestOnlineState=null;
 const animatedShots=new Set();
 let onlineShotRequested=false;
+let reconnectTimer=null;
+let reconnectAttempts=0;
+let leavingRoom=false;
+function scheduleReconnect(){
+  if(leavingRoom||reconnectTimer||!savedSeat())return;
+  const delay=Math.min(1000*2**Math.min(reconnectAttempts++,4),15000);
+  roomStatus.textContent='Connection lost. Reconnecting…';
+  reconnectTimer=setTimeout(()=>{
+    reconnectTimer=null;
+    const seat=savedSeat();
+    if(seat&&!leavingRoom)connectOnline({type:'resume',...seat},true);
+  },delay);
+}
 function savedSeat(value){
   try{
     if(value)sessionStorage.setItem('battleship-seat',JSON.stringify(value));
@@ -32,8 +45,9 @@ function sendOnline(message){
   onlineSocket.send(JSON.stringify({...message,...(['place','fire','ack','rematch'].includes(message.type)?{round:onlineSession?.round}:{})}));
   return true;
 }
-function connectOnline(action){
+function connectOnline(action,automatic=false){
   if(onlineSocket && onlineSocket.readyState<2)return;
+  clearTimeout(reconnectTimer);reconnectTimer=null;leavingRoom=false;
   if(location.protocol!=='http:'&&location.protocol!=='https:'){
     roomStatus.textContent='Online mode requires the Node server. Open http://localhost:8000/battleship.html.';
     return;
@@ -51,22 +65,26 @@ function connectOnline(action){
       const message=JSON.parse(event.data);
       if(message.type==='error'){
         onlineShotRequested=false;roomStatus.textContent=message.message;
-        if(!welcomed){reconnectRoom.hidden=!savedSeat();onlineSocket=null;connection.close();}
+        if(!welcomed){
+          reconnectRoom.hidden=!savedSeat();onlineSocket=null;connection.close();
+          if(automatic&&message.message.includes('open in another browser'))scheduleReconnect();
+        }
         return;
       }
-      if(message.type==='state'){welcomed=true;await receiveOnlineState(message);}
+      if(message.type==='state'){welcomed=true;reconnectAttempts=0;await receiveOnlineState(message);}
     }).catch(error=>{
       onlineShotRequested=false;
       roomStatus.textContent='Unable to display the battle: '+error.message;
       if(latestOnlineState?.pending)sendOnline({type:'ack',id:latestOnlineState.pending});
     });
   };
-  connection.onclose=()=>{
+  connection.onclose=event=>{
     if(connection!==onlineSocket)return;
     onlineShotRequested=false;
     if(onlineSession)onlineSession.canFire=false;
     roomStatus.textContent='Connection lost. Reconnect to resume this room.';
     reconnectRoom.hidden=false;
+    if(event.code!==4001)scheduleReconnect();
   };
   connection.onerror=()=>{roomStatus.textContent='Cannot reach the game server. Start it with npm start.';};
 }
@@ -193,6 +211,7 @@ if(existingSeat){
 
 
 function restartGame(){
+  leavingRoom=true;clearTimeout(reconnectTimer);reconnectTimer=null;
   if(onlineMode){
     try{sessionStorage.removeItem('battleship-seat');}catch{}
     if(onlineSocket)onlineSocket.close();
@@ -270,3 +289,9 @@ if(invitedRoom && /^[A-F0-9]{6}$/i.test(invitedRoom)){
   document.querySelector('#room-code').value=invitedRoom.toUpperCase();
   roomStatus.textContent='Room code filled from your invitation. Click Join room.';
 }
+
+
+window.addEventListener('pagehide',()=>{
+  leavingRoom=true;clearTimeout(reconnectTimer);reconnectTimer=null;
+  if(onlineSocket)onlineSocket.close();
+});

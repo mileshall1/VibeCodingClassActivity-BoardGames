@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "functions": {
+    "api/socket.mjs": {
+      "maxDuration": 300,
+      "includeFiles": ["server.cjs", "room-store.cjs", "room-rules.cjs"]
+    }
+  },
+  "rewrites": [
+    {"source": "/socket", "destination": "/api/socket"}
+  ]
+}

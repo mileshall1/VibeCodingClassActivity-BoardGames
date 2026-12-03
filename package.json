@@ -5,7 +5,8 @@
     "test": "node --test tests/*.test.cjs",
     "test:coverage": "node tests/coverage.cjs",
     "start": "node --env-file-if-exists=.env server.cjs",
-    "test:redis": "node tests/run-redis.cjs"
+    "test:redis": "node tests/run-redis.cjs",
+    "build": "node scripts/build-static.cjs"
   },
   "devDependencies": {
     "istanbul-lib-coverage": "^3.2.2",

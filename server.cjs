@@ -23,7 +23,9 @@ function createGameServer(options={}){
     res.writeHead(200,{'Content-Type':types[path.extname(file)],'Cache-Control':'no-store'});
     fs.createReadStream(path.join(__dirname,file)).pipe(res);
   });
-  const sockets=new WebSocketServer({server,path:'/socket',maxPayload:8192});
+  const sockets=new WebSocketServer({server,maxPayload:8192});
+  const socketPaths=options.socketPaths||['/socket'];
+  sockets.shouldHandle=req=>socketPaths.includes(new URL(req.url,'http://localhost').pathname);
   function send(ws,value){if(ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(value));}
   function sendError(ws,error){
     const safe=/^(Room not found|Room is full|Room is busy|Already|Unable to resume|This seat|This action|Fleet|Place|Invalid|Incorrect|Ships|Wait|Choose|Finish|Unknown|Connection|Create)/;
