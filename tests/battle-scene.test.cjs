@@ -165,3 +165,36 @@ test('rescued crew persist after a sinking and remain animated in Ship view', as
   assert.equal(g.run('rescuedCrews.size'),1);
   assert.equal(g.w.document.querySelector('h2').nextElementSibling.id,'ship-view');
 });
+
+test('launch flash fades and smoke trail particles expire and clean up', t => {
+  const g=game(t);
+  g.run('const trail=createLaunchEffects(new THREE.Vector3());trail.update(.1,new THREE.Vector3(1,2,3))');
+  assert.equal(g.run('trail.group.children[0].visible'),true);
+  assert.ok(g.run('trail.group.children.slice(1).some(puff=>puff.visible)'));
+  g.run('trail.update(.3,new THREE.Vector3(2,3,4))');
+  assert.equal(g.run('trail.group.children[0].visible'),false);
+  g.run('trail.update(2,null)');
+  assert.ok(g.run('trail.group.children.every(mesh=>!mesh.visible)'));
+  g.run('trail.dispose()');
+  assert.equal(g.run('scene.children.includes(trail.group)'),false);
+});
+
+test('Ship view labels show player health without identifying hidden enemy ships', t => {
+  const g=game(t);g.setup();
+  g.run("createBattleRenderer();buildFleets();viewingShips=true;const inspected=fleetLayer.children.find(model=>model.userData.shipName==='Carrier');camera.position.copy(inspected.position).add(new THREE.Vector3(0,3,5));camera.lookAt(inspected.position);updateShipLabels()");
+  assert.equal(g.w.document.querySelectorAll('.ship-label').length,5);
+  assert.ok(g.w.document.querySelector('.ship-label').textContent.includes('Carrier'));
+  assert.equal(g.run('shipLabelNodes.get("Carrier").hidden'),false);
+  g.run('viewingShips=false;updateShipLabels()');
+  assert.equal(g.run('shipLabels.style.display'),'none');
+});
+
+test('end screen presents accurate stats for both sides', t => {
+  const g=game(t);g.setup();
+  g.run("const hit=[...enemy.keys()][0];playerShots.add(hit);playerShots.add(coordinates.find(key=>!enemy.has(key)));computerShots.add([...occupied.keys()][0]);showGameEnd(true)");
+  const rows=[...g.w.document.querySelectorAll('.battle-stats tbody tr')];
+  assert.equal(rows.length,4);
+  assert.deepEqual([...rows[0].querySelectorAll('td')].map(cell=>cell.textContent),['2','1']);
+  assert.deepEqual([...rows[2].querySelectorAll('td')].map(cell=>cell.textContent),['50%','100%']);
+  g.run('endScreenActive=false');
+});

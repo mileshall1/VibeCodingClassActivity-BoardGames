@@ -228,6 +228,7 @@ function renderBattle(time){
   position.needsUpdate=true;
   updateFire(time);
   renderer.render(scene,camera);
+  updateShipLabels();
 }
 function createImpact(position,hit,sunk){
   const group=new THREE.Group();
@@ -318,6 +319,40 @@ function createEvacuation(model){
     dispose(){disposeGroup(group);scene.remove(group);}
   };
 }
+function createLaunchEffects(origin){
+  const group=new THREE.Group();
+  const flash=new THREE.Mesh(new THREE.SphereGeometry(.3,8,6),new THREE.MeshBasicMaterial({color:0xffe4a0,transparent:true}));
+  flash.userData.temporaryMaterial=true;
+  flash.position.copy(origin);group.add(flash);
+  const puffs=[];
+  for(let i=0;i<20;i++){
+    const puff=new THREE.Mesh(new THREE.SphereGeometry(.09,6,5),new THREE.MeshBasicMaterial({color:0xd0d9d8,transparent:true,opacity:0}));
+    puff.userData.temporaryMaterial=true;puff.visible=false;group.add(puff);
+    puffs.push({mesh:puff,born:-1});
+  }
+  scene.add(group);
+  let lastEmission=-1,next=0;
+  return {
+    group,
+    update(age,current){
+      flash.visible=age<.25;
+      flash.material.opacity=Math.max(0,1-age/.25);
+      flash.scale.setScalar(1+age*5);
+      if(current && age-lastEmission>.045){
+        const puff=puffs[next++%puffs.length];
+        puff.mesh.position.copy(current);puff.born=age;puff.mesh.visible=true;
+        lastEmission=age;
+      }
+      for(const puff of puffs){
+        const life=age-puff.born;
+        puff.mesh.visible=puff.born>=0 && life<1;
+        puff.mesh.scale.setScalar(1+life*2.5);
+        puff.mesh.material.opacity=Math.max(0,.55*(1-life));
+      }
+    },
+    dispose(){disposeGroup(group);scene.remove(group);}
+  };
+}
 async function battleShot(key,board,shots,prefix){
   createBattleRenderer();
   battleScreen.style.display='block';
@@ -337,6 +372,7 @@ async function battleShot(key,board,shots,prefix){
   missile.add(body);
   const nose=new THREE.Mesh(new THREE.ConeGeometry(.05,.2,10),darkSteel);nose.position.y=.42;missile.add(nose);
   const exhaust=new THREE.Mesh(new THREE.ConeGeometry(.10,.45,8),flameMaterial);exhaust.rotation.z=Math.PI;exhaust.position.y=-.5;missile.add(exhaust);
+  const launchEffects=createLaunchEffects(launch);
   scene.add(missile);
   const burst=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0xffa026,transparent:true}));
   burst.visible=false;scene.add(burst);
@@ -355,6 +391,7 @@ async function battleShot(key,board,shots,prefix){
           const current=launch.clone().lerp(destination,t);
           current.y+=Math.sin(Math.PI*t)*7;
           missile.position.copy(current);
+          launchEffects.update(elapsed,current);
           const chase=current.clone().add(chaseOffset);
           camera.position.lerpVectors(savedCamera,chase,THREE.MathUtils.smoothstep(t,0,.5));
           lookTarget.copy(current).lerp(destination,.25);
@@ -364,6 +401,7 @@ async function battleShot(key,board,shots,prefix){
           battleCaption.textContent=(isEnemy?'Your fleet':'Enemy fleet')+' launches → '+key;
         }else{
           missile.visible=false;
+          launchEffects.update(elapsed,null);
           if(result===null){
             result=shoot(key,board,shots,prefix);
             buildFleets();
@@ -407,6 +445,7 @@ async function battleShot(key,board,shots,prefix){
     if(impact)impact.dispose();
 
     if(sinkingModel){sinkingModel.position.y=-2.8;sinkingModel.rotation.z=.38;}
+    launchEffects.dispose();
     scene.remove(missile,burst);
     missile.traverse(child=>{if(child.geometry)child.geometry.dispose();});
     burst.geometry.dispose();burst.material.dispose();
@@ -555,7 +594,18 @@ function showGameEnd(won){
   again.id='play-again';
   again.textContent='Play again';
   again.onclick=()=>{endScreenActive=false;location.reload();};
-  panel.append(title,detail,again);
+  const statsTable=document.createElement('table');
+  statsTable.className='battle-stats';
+  statsTable.innerHTML='<caption>Battle stats</caption><thead><tr><th></th><th>You</th><th>Computer</th></tr></thead>';
+  const yours=battleStats(enemy,playerShots),theirs=battleStats(occupied,computerShots);
+  const body=document.createElement('tbody');
+  for(const [label,key] of [['Shots','shots'],['Hits','hits'],['Accuracy','accuracy'],['Ships sunk','sunk']]){
+    const row=document.createElement('tr');
+    row.innerHTML='<th scope="row">'+label+'</th><td>'+yours[key]+(key==='accuracy'?'%':'')+'</td><td>'+theirs[key]+(key==='accuracy'?'%':'')+'</td>';
+    body.append(row);
+  }
+  statsTable.append(body);
+  panel.append(title,detail,statsTable,again);
   battleScreen.append(panel);
   again.focus();
   function renderEnd(now){
@@ -567,4 +617,31 @@ function showGameEnd(won){
     requestAnimationFrame(renderEnd);
   }
   requestAnimationFrame(renderEnd);
+}
+
+
+const shipLabels=document.createElement('div');
+shipLabels.style.cssText='position:absolute;inset:0;pointer-events:none;overflow:hidden';
+battleScreen.append(shipLabels);
+const shipLabelNodes=new Map();
+for(const name of Object.keys(fleet)){
+  const label=document.createElement('span');
+  label.className='ship-label';
+  shipLabels.append(label);shipLabelNodes.set(name,label);
+}
+function updateShipLabels(){
+  shipLabels.style.display=viewingShips?'block':'none';
+  if(!viewingShips)return;
+  camera.updateMatrixWorld();
+  for(const [name,label] of shipLabelNodes){
+    const model=fleetLayer.children.find(ship=>ship.userData.shipName===name && !ship.userData.isEnemy);
+    if(!model || model.userData.sunk){label.hidden=true;continue;}
+    const projected=model.position.clone().add(new THREE.Vector3(0,1.35,0)).project(camera);
+    const visible=projected.z>-1 && projected.z<1 && Math.abs(projected.x)<.95 && Math.abs(projected.y)<.85;
+    label.hidden=!visible;
+    const remaining=[...occupied].filter(([key,n])=>n===name&&!computerShots.has(key)).length;
+    label.textContent=name+' · '+remaining+'/'+fleet[name];
+    label.style.left=(projected.x+1)*50+'%';
+    label.style.top=(1-projected.y)*50+'%';
+  }
 }

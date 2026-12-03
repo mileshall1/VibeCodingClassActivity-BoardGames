@@ -414,3 +414,13 @@ async function turn(key){
   if(finished)showGameEnd(false);
   }finally{resolvingTurn=false;}
 }
+
+
+function battleStats(board,shots){
+  const hits=[...shots].filter(key=>board.has(key)).length;
+  const sunk=Object.keys(fleet).filter(name=>{
+    const cells=[...board].filter(([,ship])=>ship===name).map(([key])=>key);
+    return cells.length>0 && cells.every(key=>shots.has(key));
+  }).length;
+  return {shots:shots.size,hits,accuracy:shots.size?Math.round(hits/shots.size*100):0,sunk};
+}

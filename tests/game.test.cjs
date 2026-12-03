@@ -254,3 +254,12 @@ test('health flashes only on damage, marks sunk ships, and clears on restore', t
   g.run("updateHealth('Destroyer',2)");
   assert.equal(card.querySelector('.sunk-marker'),null);
 });
+
+test('battle stats handle zero shots, hit accuracy, and completed ships', t => {
+  const g=game(t);g.setup();
+  assert.equal(g.run('JSON.stringify(battleStats(enemy,playerShots))'),'{"shots":0,"hits":0,"accuracy":0,"sunk":0}');
+  g.run("enemy.clear();enemy.set('A1','Destroyer');enemy.set('A2','Destroyer');playerShots.add('A1');playerShots.add('B5')");
+  assert.equal(g.run('JSON.stringify(battleStats(enemy,playerShots))'),'{"shots":2,"hits":1,"accuracy":50,"sunk":0}');
+  g.run("playerShots.add('A2')");
+  assert.equal(g.run('JSON.stringify(battleStats(enemy,playerShots))'),'{"shots":3,"hits":2,"accuracy":67,"sunk":1}');
+});
