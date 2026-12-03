@@ -7,7 +7,7 @@ test('3D models have hulls and raised geometry for every ship', t => {
   for (const name of ['Carrier','Battleship','Cruiser','Submarine','Destroyer']) {
     assert.ok(g.run("shipModel('"+name+"').children.length") >= 4);
   }
-  assert.equal(g.run("scene.children.filter(o=>o.type==='LineLoop').length"), 2);
+  assert.equal(g.run("scene.children.filter(o=>o.type==='LineLoop'&&o!==shipTargetMarker).length"), 2);
   assert.equal(g.run('scenery.children.length'), 150);
 });
 
@@ -208,4 +208,71 @@ test('crew wear camouflage uniforms and helmets with orange and white striped ri
   assert.equal(g.run("uniformedCrew.getObjectByName('life-ring').children[0].material.color.getHex()"),0xff7900);
   assert.equal(g.run("uniformedCrew.getObjectByName('life-ring').children.slice(1).every(stripe=>stripe.material.color.getHex()===0xffffff)"),true);
   assert.equal(g.run('new Set(Array.from({length:1024},(_,i)=>Array.from(camoPixels.slice(i*4,i*4+3)).join())).size'),4);
+});
+
+test('Ship view shows health bars with ship names and no numeric health text',t=>{
+  const g=game(t);g.setup();
+  g.run("const hit=[...occupied].find(([,n])=>n==='Carrier')[0];computerShots.add(hit);shipViewButton.click();updateShipLabels()");
+  const label=g.w.document.querySelector('.ship-label');
+  assert.equal(label.textContent,'Carrier');
+  assert.equal(label.querySelector('progress').max,5);
+  assert.equal(label.querySelector('progress').value,4);
+  assert.equal(label.querySelector('progress').getAttribute('aria-label'),'Carrier health');
+});
+
+test('world coordinates map to the enemy grid and reject player water and edges outside it',t=>{
+  const g=game(t);
+  assert.equal(g.run("enemyCoordinateAtWorld(new THREE.Vector3(-13.5,0,-7.5))"),'A1');
+  assert.equal(g.run("enemyCoordinateAtWorld(new THREE.Vector3(-4.5,0,1.5))"),'J10');
+  assert.equal(g.run("enemyCoordinateAtWorld(new THREE.Vector3(9,0,3))"),null);
+  assert.equal(g.run("enemyCoordinateAtWorld(new THREE.Vector3(-4,0,0))"),null);
+  assert.equal(g.run("enemyCoordinateAtWorld(new THREE.Vector3(-10,0,2))"),null);
+});
+
+test('Ship view requires confirmation and fires through the normal turn flow',async t=>{
+  const g=game(t);g.setup();g.immediateShots();
+  g.run("shipViewButton.click();selectShipViewTarget('a1')");
+  assert.equal(g.run('shipViewTarget'),'A1');
+  assert.equal(g.run('playerShots.size'),0);
+  assert.equal(g.run('shipFireButton.disabled'),false);
+  assert.equal(g.run('shipTargetMarker.visible'),true);
+  await g.run('shipFireButton.onclick()');
+  assert.equal(g.run('viewingShips'),false);
+  assert.equal(g.run('shipTargetMarker.visible'),false);
+  assert.equal(g.run('playerShots.size'),1);
+  assert.equal(g.run('computerShots.size'),1);
+  g.run("shipViewButton.click();selectShipViewTarget('A1')");
+  assert.equal(g.run('shipFireButton.disabled'),true);
+  assert.match(g.run('shipTargetStatus.textContent'),/already fired/);
+});
+
+test('Ship view raycasts clicks onto enemy water and camera drags never select a target',t=>{
+  const g=game(t);g.setup();
+  g.run("shipViewButton.click();renderer.domElement.getBoundingClientRect=()=>({left:0,top:0,width:1000,height:800});camera.position.set(0,10,10);camera.lookAt(point('D5',true));camera.updateMatrixWorld();pickShipViewTarget({clientX:500,clientY:400})");
+  assert.equal(g.run('shipViewTarget'),'D5');
+  g.run('selectShipViewTarget(null)');
+  const canvas=g.run('renderer.domElement');
+  canvas.setPointerCapture=()=>{};
+  canvas.dispatchEvent(new g.w.MouseEvent('pointerdown',{clientX:500,clientY:400}));
+  canvas.dispatchEvent(new g.w.MouseEvent('pointermove',{clientX:600,clientY:400}));
+  canvas.dispatchEvent(new g.w.MouseEvent('pointerup',{clientX:600,clientY:400}));
+  assert.equal(g.run('shipViewTarget'),null);
+  g.run('camera.lookAt(point("D5",true));camera.updateMatrixWorld()');
+  canvas.dispatchEvent(new g.w.MouseEvent('pointerdown',{clientX:500,clientY:400}));
+  canvas.dispatchEvent(new g.w.MouseEvent('pointerup',{clientX:500,clientY:400}));
+  assert.equal(g.run('shipViewTarget'),'D5');
+});
+
+test('typing coordinates does not move the camera and online firing waits for the turn',t=>{
+  const g=game(t);g.setup();
+  g.run("onlineMode=true;onlineSession={canFire:false};shipViewButton.click();const startPosition=camera.position.clone()");
+  const input=g.w.document.querySelector('#ship-target-coordinate');
+  input.value='D5';input.oninput();
+  input.dispatchEvent(new g.w.KeyboardEvent('keydown',{key:'a',bubbles:true}));
+  g.frame();
+  assert.equal(g.run('camera.position.equals(startPosition)'),true);
+  assert.equal(g.run('shipFireButton.disabled'),true);
+  g.run('shipFireButton.onclick()');
+  assert.equal(g.run('viewingShips'),true);
+  assert.equal(g.run('playerShots.size'),0);
 });

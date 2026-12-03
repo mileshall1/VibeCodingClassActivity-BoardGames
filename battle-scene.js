@@ -542,8 +542,65 @@ for(const name of Object.keys(fleet))deckSelect.add(new Option(name,name));
 const returnButton=document.createElement('button');
 returnButton.textContent='Return to targeting (Esc)';
 const viewHelp=document.createElement('span');
-viewHelp.textContent='Drag to look · WASD or arrow keys to move';
-viewControls.append(deckSelect,returnButton,viewHelp);
+viewHelp.textContent='Drag to look · WASD to move · Click enemy water or enter a coordinate, then Fire';
+const shipTargetInput=document.createElement('input');
+shipTargetInput.id='ship-target-coordinate';shipTargetInput.maxLength=3;shipTargetInput.placeholder='A1';
+shipTargetInput.setAttribute('aria-label','Target coordinate');
+shipTargetInput.autocomplete='off';
+const shipFireButton=document.createElement('button');
+shipFireButton.id='ship-view-fire';shipFireButton.textContent='Fire';shipFireButton.disabled=true;
+const shipTargetStatus=document.createElement('span');
+shipTargetStatus.setAttribute('role','status');
+shipTargetStatus.textContent='Select a target in enemy waters.';
+viewControls.append(deckSelect,returnButton,viewHelp,shipTargetInput,shipFireButton,shipTargetStatus);
+let shipViewTarget=null;
+const shipTargetMarker=new THREE.LineLoop(
+  new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-.48,0,-.48),new THREE.Vector3(.48,0,-.48),
+    new THREE.Vector3(.48,0,.48),new THREE.Vector3(-.48,0,.48)
+  ]),new THREE.LineBasicMaterial({color:0xffffff})
+);
+shipTargetMarker.visible=false;scene.add(shipTargetMarker);
+function enemyCoordinateAtWorld(point){
+  if(point.x< -14 || point.x>= -4 || point.z< -8 || point.z>=2)return null;
+  return rows[Math.floor(point.z+8)]+(Math.floor(point.x+14)+1);
+}
+function canFireFromShipView(){
+  return viewingShips&&!finished&&!resolvingTurn&&(!onlineMode||!!onlineSession?.canFire&&!onlineShotRequested);
+}
+function selectShipViewTarget(value){
+  const key=String(value||'').trim().toUpperCase();
+  shipViewTarget=null;shipTargetMarker.visible=false;
+  if(!/^[A-J](10|[1-9])$/.test(key)){
+    shipTargetStatus.textContent='Select a target in enemy waters.';
+  }else if(playerShots.has(key)){
+    shipTargetStatus.textContent=key+' was already fired on. Choose another cell.';
+  }else{
+    shipViewTarget=key;shipTargetInput.value=key;
+    shipTargetMarker.position.copy(point(key,true));shipTargetMarker.position.y=.04;
+    shipTargetMarker.visible=viewingShips;
+    shipTargetStatus.textContent='Target '+key+(canFireFromShipView()?' selected.':' selected. Waiting for your turn.');
+  }
+  shipFireButton.disabled=!shipViewTarget||!canFireFromShipView();
+  shipFireButton.textContent=shipViewTarget?'Fire at '+shipViewTarget:'Fire';
+}
+shipTargetInput.oninput=()=>selectShipViewTarget(shipTargetInput.value);
+shipFireButton.onclick=()=>{
+  if(!shipViewTarget||!canFireFromShipView())return;
+  const target=shipViewTarget;
+  returnButton.onclick();
+  return Promise.resolve(turn(target)).catch(error=>{message.textContent='Unable to fire: '+error.message;});
+};
+function pickShipViewTarget(event){
+  const bounds=renderer.domElement.getBoundingClientRect();
+  if(!bounds.width||!bounds.height)return;
+  const pointer=new THREE.Vector2((event.clientX-bounds.left)/bounds.width*2-1,-(event.clientY-bounds.top)/bounds.height*2+1);
+  camera.updateMatrixWorld();
+  const raycaster=new THREE.Raycaster();
+  raycaster.setFromCamera(pointer,camera);
+  const target=raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),-.04),new THREE.Vector3());
+  selectShipViewTarget(target?enemyCoordinateAtWorld(target):null);
+}
 battleScreen.append(viewControls);
 shipViewButton.onclick=()=>{
   if(resolvingTurn || viewingShips || occupied.size!==17 || (!onlineMode && enemy.size!==17))return;
@@ -551,12 +608,12 @@ shipViewButton.onclick=()=>{
   viewingShips=true;
   const savedPosition=camera.position.clone(),savedRotation=camera.quaternion.clone();
   const keys=new Set();
-  let yaw=0,pitch=0,dragging=false,lastX=0,lastY=0;
+  let yaw=0,pitch=0,dragging=false,lastX=0,lastY=0,startX=0,startY=0,dragDistance=0;
   function placeOnDeck(){
     const cells=[...occupied].filter(([,name])=>name===deckSelect.value).map(([key])=>point(key,false));
     const center=cells[0].clone().add(cells[cells.length-1]).multiplyScalar(.5);
     camera.position.copy(center);camera.position.y=1.7;
-    yaw=0;pitch=-.04;
+    yaw=Math.atan2(center.x+9,center.z+3);pitch=-Math.atan2(1.7,Math.hypot(center.x+9,center.z+3));
   }
   function resizeView(){
     renderer.setSize(innerWidth,innerHeight);
@@ -564,19 +621,24 @@ shipViewButton.onclick=()=>{
   }
   function down(event){
     if(event.target!==renderer.domElement)return;
-    dragging=true;lastX=event.clientX;lastY=event.clientY;
+    dragging=true;lastX=startX=event.clientX;lastY=startY=event.clientY;dragDistance=0;
     renderer.domElement.setPointerCapture(event.pointerId);
   }
   function move(event){
     if(!dragging)return;
+    dragDistance=Math.max(dragDistance,Math.hypot(event.clientX-startX,event.clientY-startY));
     yaw-=(event.clientX-lastX)*.004;
     pitch=Math.max(-1.25,Math.min(1.25,pitch-(event.clientY-lastY)*.004));
     lastX=event.clientX;lastY=event.clientY;
   }
-  function up(){dragging=false;}
+  function up(event){
+    const clicked=dragging&&event.type!=='pointercancel'&&Math.max(dragDistance,Math.hypot(event.clientX-startX,event.clientY-startY))<6;
+    dragging=false;
+    if(clicked)pickShipViewTarget(event);
+  }
   function keydown(event){
     if(event.key==='Escape'){closeView();return;}
-    if(event.target===deckSelect)return;
+    if(event.target instanceof Element && event.target.closest('input,select,button'))return;
     if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].includes(event.key.toLowerCase())){
       event.preventDefault();keys.add(event.key.toLowerCase());
     }
@@ -586,6 +648,8 @@ shipViewButton.onclick=()=>{
   function closeView(){
     if(!viewingShips)return;
     viewingShips=false;
+    shipTargetMarker.visible=false;shipViewTarget=null;
+    shipFireButton.disabled=true;
     keys.clear();
     renderer.domElement.removeEventListener('pointerdown',down);
     renderer.domElement.removeEventListener('pointermove',move);
@@ -612,6 +676,7 @@ shipViewButton.onclick=()=>{
   window.addEventListener('keyup',keyup);
   window.addEventListener('blur',blur);
   window.addEventListener('resize',resizeView);
+  shipTargetInput.value='';selectShipViewTarget(null);
   buildFleets();placeOnDeck();resizeView();
   battleScreen.style.display='block';
   viewControls.style.display='flex';
@@ -629,6 +694,7 @@ shipViewButton.onclick=()=>{
     camera.position.x=THREE.MathUtils.clamp(camera.position.x,-28,28);
     camera.position.z=THREE.MathUtils.clamp(camera.position.z,-22,22);
     camera.quaternion.setFromEuler(new THREE.Euler(pitch,yaw,0,'YXZ'));
+    shipFireButton.disabled=!shipViewTarget||!canFireFromShipView();
     renderBattle(now/1000);
     requestAnimationFrame(look);
   }
@@ -708,6 +774,10 @@ const shipLabelNodes=new Map();
 for(const name of Object.keys(fleet)){
   const label=document.createElement('span');
   label.className='ship-label';
+  const title=document.createElement('span');title.textContent=name;
+  const health=document.createElement('progress');health.max=fleet[name];health.value=fleet[name];
+  health.setAttribute('aria-label',name+' health');
+  label.append(title,health);
   shipLabels.append(label);shipLabelNodes.set(name,label);
 }
 function updateShipLabels(){
@@ -721,7 +791,7 @@ function updateShipLabels(){
     const visible=projected.z>-1 && projected.z<1 && Math.abs(projected.x)<.95 && Math.abs(projected.y)<.85;
     label.hidden=!visible;
     const remaining=[...occupied].filter(([key,n])=>n===name&&!computerShots.has(key)).length;
-    label.textContent=name+' · '+remaining+'/'+fleet[name];
+    label.querySelector('progress').value=remaining;
     label.style.left=(projected.x+1)*50+'%';
     label.style.top=(1-projected.y)*50+'%';
   }

@@ -395,3 +395,10 @@ A disconnected player can refresh the same tab and click **Reconnect**. Their se
 - **Copy invite link** shares only the room code, never a private seat token. Opening the link fills Online mode and the room code. If clipboard access is unavailable, the link appears in a selected field for manual copying. A localhost invite works on the same computer; use a reachable LAN or hosted server URL for other players.
 - **Rematch** appears on online end screens. Both players must agree. The server then clears fleets, shots, history, damage, and rescue effects for a new private placement phase in the same room. Player 1 starts again. Round identifiers reject stale commands from the previous game.
 - Smoke grows larger and gains a second plume as a ship loses more of its cells. Rescued crew are preserved in Ship view even when sinking animations are skipped.
+
+
+## Targeting from Ship view
+
+In Ship view, click an enemy grid cell or enter a coordinate such as D5. A white outline marks the selected cell. Click **Fire at D5** to confirm. Dragging changes the camera and never fires. Already-fired cells and firing outside your online turn are rejected. Ship labels display health bars in place of numeric health text.
+
+Classic firing continues to alternate one shot per player. Simultaneous countdown rounds have not been enabled.
